@@ -11,4 +11,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      # Same command as `npm test`, wrapped so failures surface as workflow
+      # annotations (test names) and in the job summary instead of only in the
+      # raw log stream.
+      - name: Run npm test
+        run: |
+          set -o pipefail
+          npm test -- --test-reporter=tap 2>&1 | tee test-output.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::group::Failing tests"
+            grep -E "not ok" test-output.log || true
+            echo "::endgroup::"
+            grep -E "not ok" test-output.log | head -25 | while IFS= read -r line; do
+              clean=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=npm test failure::${clean}"
+            done
+            {
+              echo '### npm test failures'
+              echo '```'
+              grep -E -A15 "not ok" test-output.log | head -150
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
