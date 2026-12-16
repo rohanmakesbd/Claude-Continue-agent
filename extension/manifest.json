@@ -3,6 +3,6 @@
   "name": "RCC Claude Website Diagnostics",
   "version": "0.1.0",
   "description": "Manually inspect visible Claude page state without collecting credentials.",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage"],
   "action": { "default_popup": "popup.html", "default_title": "RCC diagnostics" }
 }

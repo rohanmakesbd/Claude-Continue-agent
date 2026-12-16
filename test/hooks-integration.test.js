@@ -18,6 +18,15 @@ test('CLI installs, backs up and removes hooks without losing other settings', a
   assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')), original);
  } finally { await rm(dir, {recursive:true,force:true}); }
 });
+test('read-only hook diagnostics do not create or modify Claude settings', async () => {
+ const dir = await mkdtemp(join(tmpdir(), 'rcc-diagnose-')); const settings = join(dir, 'missing-settings.json');
+ try {
+  const result = spawnSync(process.execPath, ['integration/claude-code/manage.js', 'diagnose', account, '--settings', settings], { cwd: resolve('.'), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr); const data = JSON.parse(result.stdout);
+  assert.equal(data.configuration, 'missing'); assert.equal(data.rccHookCount, 0); assert.equal(data.controlCapability, 'metadata observation only; no answer, permission decision, relay, or session control');
+  await assert.rejects(readFile(settings));
+ } finally { await rm(dir,{recursive:true,force:true}); }
+});
 test('receiver stores only allowlisted metadata and does not expose a decision', async () => {
  const dir = await mkdtemp(join(tmpdir(), 'rcc-home-'));
  try {
