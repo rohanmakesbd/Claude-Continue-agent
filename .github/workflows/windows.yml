@@ -17,22 +17,79 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      # Same command as `npm test`, wrapped so failures surface as workflow
+      # annotations (test names) and in the job summary instead of only in the
+      # raw log stream.
+      - name: Run npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test -- --test-reporter=tap 2>&1 | tee test-output.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "::group::Failing tests"
+            grep -E "not ok" test-output.log || true
+            echo "::endgroup::"
+            grep -E "not ok" test-output.log | head -25 | while IFS= read -r line; do
+              clean=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g')
+              echo "::error title=Windows npm test failure::${clean}"
+            done
+            {
+              echo '### Windows npm test failures'
+              echo '```'
+              grep -E -A15 "not ok" test-output.log | head -150
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
       - name: Build bundled local agent (rcc-agent.exe, Node SEA)
         shell: pwsh
         run: pwsh scripts/bundle-agent-windows.ps1
-      - name: Build Tauri app and NSIS installer (signed updater artifacts)
+      # Signed updater artifacts when RCC_UPDATER_* secrets exist; otherwise
+      # build without updater artifacts. Signature verification is NEVER
+      # disabled — unsigned builds simply ship no updater package.
+      - name: Prepare updater config
+        id: updater
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --bundles nsis
+          PUBKEY: ${{ secrets.RCC_UPDATER_PUBLIC_KEY }}
+          PRIVKEY: ${{ secrets.RCC_UPDATER_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$PUBKEY" ] && [ -n "$PRIVKEY" ]; then
+            cat > tauri.updater.json <<EOF
+          {
+            "bundle": { "createUpdaterArtifacts": true },
+            "plugins": {
+              "updater": {
+                "pubkey": "$PUBKEY",
+                "endpoints": [
+                  "https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/latest.json"
+                ]
+              }
+            }
+          }
+          EOF
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Updater artifacts: ENABLED (signed)"
+          else
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > tauri.updater.json
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Updater signing secrets not set — building WITHOUT updater artifacts (signature verification is not disabled; the feature activates once RCC_UPDATER_PUBLIC_KEY/RCC_UPDATER_PRIVATE_KEY are configured)."
+          fi
+      - name: Build Tauri app and NSIS installer
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.RCC_UPDATER_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.RCC_UPDATER_KEY_PASSWORD || secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles nsis --config tauri.updater.json
       - name: Publish update manifest (latest.json) for the signed updater
+        if: steps.updater.outputs.enabled == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $sigFile = Get-ChildItem -Path 'src-tauri/target/release/bundle/nsis' -File -Filter '*.exe.sig' | Select-Object -First 1
-          if (-not $sigFile) { throw 'No updater signature (.exe.sig) was produced. Set TAURI_SIGNING_PRIVATE_KEY.' }
+          if (-not $sigFile) { throw 'No updater signature (.exe.sig) was produced. Set RCC_UPDATER_PRIVATE_KEY.' }
           $sig = (Get-Content $sigFile.FullName -Raw).Trim()
           $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Rohan-Claude-Control-Center-Setup.exe"
           $manifest = @{
