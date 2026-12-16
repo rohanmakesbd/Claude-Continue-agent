@@ -7,7 +7,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check public/app.js && node --check public/sw.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/popup.js && node --check desktop-ui/app.js"
+    "check": "node --check src/server.js && node --check src/device-security.js && node --check public/app.js && node --check public/sw.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/popup.js && node --check desktop-ui/app.js"
   },
   "engines": {
     "node": ">=22"
