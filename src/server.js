@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
+import QRCode from 'qrcode';
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { createPairingCode, normalizePairingCode, deviceInput, hashSecret, randomAccessToken } from './device-security.js';
@@ -29,7 +30,7 @@ function requireOwner(req, reply) {
   return true;
 }
 app.addHook('onRequest', async (req, reply) => {
-  reply.header('X-Content-Type-Options', 'nosniff').header('X-Frame-Options', 'DENY').header('Referrer-Policy', 'no-referrer').header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  reply.header('X-Content-Type-Options', 'nosniff').header('X-Frame-Options', 'DENY').header('Referrer-Policy', 'no-referrer').header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   if (!req.url.startsWith('/api/')) return;
   if (!['GET', 'HEAD'].includes(req.method) && !validOrigin(req.headers.origin, PUBLIC_ORIGIN)) return reply.code(403).send({ error: 'Origin rejected' });
   if (req.url === '/api/login' || req.url === '/api/device/refresh') return;
@@ -57,9 +58,12 @@ app.post('/api/logout', async (req, reply) => { sessions.delete(getToken(req)); 
 app.post('/api/device-pairings', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
   if (!requireOwner(req, reply)) return;
   const code = createPairingCode();
+  const pairUrl = new URL('/', PUBLIC_ORIGIN); pairUrl.searchParams.set('pair', code);
+  const qrDataUrl = await QRCode.toDataURL(pairUrl.toString(), { errorCorrectionLevel: 'M', margin: 2, width: 240 });
   await db.query('DELETE FROM rcc_pairing_codes WHERE expires_at<now() OR consumed_at IS NOT NULL');
   await db.query('INSERT INTO rcc_pairing_codes(code_hash,expires_at) VALUES($1,now()+interval \'5 minutes\')', [hashSecret(normalizePairingCode(code))]);
-  return reply.code(201).send({ code, expiresInSeconds: 300 });
+  reply.header('Cache-Control', 'no-store');
+  return reply.code(201).send({ code, qrDataUrl, expiresInSeconds: 300 });
 });
 app.post('/api/device-pairings/claim', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
   if (!requireOwner(req, reply)) return;

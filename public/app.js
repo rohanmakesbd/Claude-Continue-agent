@@ -1,6 +1,8 @@
 const $ = s => document.querySelector(s);
 let language = 'bn';
 let currentRole = 'owner';
+const scannedPairCode = new URLSearchParams(location.search).get('pair');
+if (scannedPairCode) $('#claimDevice').elements.code.value = scannedPairCode;
 $('#lang').onclick = () => { language = language === 'bn' ? 'en' : 'bn'; document.documentElement.lang = language; document.querySelectorAll('[data-bn]').forEach(el => { el.textContent = el.dataset[language]; }); $('#lang').textContent = language === 'bn' ? 'English' : 'বাংলা'; };
 async function api(path, options = {}, retried = false) {
  const request = () => fetch('/api/' + path, { ...options, credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:options.body && JSON.stringify(options.body) });
@@ -34,8 +36,8 @@ async function refreshDevices() {
  if (!devices.length) { list.append(element('div','No paired devices yet.','empty')); return; }
  for (const device of devices) { const row = element('div','','row'); const info = element('div',''); info.append(element('strong',device.name),element('small',`${device.kind} · ${device.revoked_at ? 'Revoked' : 'Active'} · Last seen ${device.last_seen_at || 'never'}`)); row.append(info); if (!device.revoked_at && currentRole === 'owner') { const revoke = element('button','Revoke','ghost'); revoke.onclick = async () => { if (!confirm(`Revoke ${device.name}?`)) return; try { await api(`devices/${device.id}`,{method:'DELETE'}); await refreshDevices(); } catch(e) { error(e); } }; row.append(revoke); } list.append(row); }
 }
-$('#newPairing').onclick = async () => { try { const data = await api('device-pairings',{method:'POST'}); $('#pairingCode').textContent = `Pair code: ${data.code} · expires in 5 minutes`; } catch(e) { error(e); } };
-$('#claimDevice').onsubmit = async e => { e.preventDefault(); try { const device = await api('device-pairings/claim',{method:'POST',body:Object.fromEntries(new FormData(e.target))}); localStorage.setItem('rcc_device_id',device.deviceId); e.target.reset(); $('#pairingCode').textContent='Device paired. Its device credential is held in HttpOnly cookies.'; await refresh(); await refreshDevices(); } catch(err) { error(err); } };
+$('#newPairing').onclick = async () => { try { const data = await api('device-pairings',{method:'POST'}); $('#pairingCode').textContent = `Pair code: ${data.code} · expires in 5 minutes`; const qr=$('#pairingQr'); qr.src=data.qrDataUrl; qr.hidden=false; } catch(e) { error(e); } };
+$('#claimDevice').onsubmit = async e => { e.preventDefault(); try { const device = await api('device-pairings/claim',{method:'POST',body:Object.fromEntries(new FormData(e.target))}); localStorage.setItem('rcc_device_id',device.deviceId); e.target.reset(); $('#pairingQr').hidden=true; history.replaceState(null,'',location.pathname); $('#pairingCode').textContent='Device paired. Its device credential is held in HttpOnly cookies.'; await refresh(); await refreshDevices(); } catch(err) { error(err); } };
 $('#logout').onclick = async () => { try { if (currentRole === 'device') { await api('device/logout',{method:'POST'}); localStorage.removeItem('rcc_device_id'); } else await api('logout',{method:'POST'}); $('#dashboard').hidden=true; $('#login').hidden=false; } catch(e) { error(e); } };
 refresh().then(refreshDevices).catch(() => {});
 

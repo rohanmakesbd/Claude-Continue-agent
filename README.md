@@ -30,7 +30,7 @@ docker compose exec app node src/server.js --migrate
 
 কম্পিউটারে `http://localhost:3000` খুলে RCC_PASSWORD দিয়ে প্রবেশ করুন। অ্যাকাউন্ট যোগ করার পরে সেশন যোগ করুন এবং অবস্থা ম্যানুয়ালি পরিবর্তন করুন। অ্যাকাউন্ট মুছলে তার সব ট্র্যাক করা সেশন মুছে যাবে। বন্ধ করতে `docker compose down`; ডেটা ভলিউম রয়ে যাবে। `docker compose down -v` ডেটা মুছে ফেলে।
 
-এই সেটআপ শুধু localhost-এ bind করে; ইন্টারনেট থেকে নিরাপদ প্রবেশ, TLS, এবং relay/WebSocket এখনো বাস্তবায়িত নয়। Owner UI-তে পাঁচ মিনিটের একবার-ব্যবহারযোগ্য device pairing code, per-device short-lived access token, rotated refresh token এবং revocation আছে; তবে paired device এখনও read-only এবং desktop agent/remote control-এর সঙ্গে সংযুক্ত নয়। ফোনে claim করতে আগে RCC-তে sign in করুন, trusted device থেকে code তৈরি করুন, তারপর ফোনে code claim করুন। পাসওয়ার্ড/প্রকল্পে সংবেদনশীল তথ্য লিখবেন না। Owner browser sessions এখনও process-local এবং সার্ভার restart-এ শেষ হয়।
+এই সেটআপ শুধু localhost-এ bind করে; ইন্টারনেট থেকে নিরাপদ প্রবেশ, TLS, এবং relay/WebSocket এখনো বাস্তবায়িত নয়। Owner UI-তে পাঁচ মিনিটের একবার-ব্যবহারযোগ্য device pairing code/QR, per-device short-lived access token, rotated refresh token এবং revocation আছে; তবে paired device এখনও read-only এবং desktop agent/remote control-এর সঙ্গে সংযুক্ত নয়। ফোনে claim করতে আগে RCC-তে sign in করুন, trusted device থেকে code তৈরি করুন, তারপর ফোনে code claim করুন। পাসওয়ার্ড/প্রকল্পে সংবেদনশীল তথ্য লিখবেন না। Owner browser sessions এখনও process-local এবং সার্ভার restart-এ শেষ হয়।
 
 ### অনুপস্থিত বৈশিষ্ট্য ও সীমাবদ্ধতা
 
