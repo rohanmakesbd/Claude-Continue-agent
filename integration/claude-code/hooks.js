@@ -1,10 +1,12 @@
 import { observeQuotaNotification } from './auto-continue.js';
 
-// Claude Code command-hook events we observe without taking control of the session.
-// Permission decisions and user answers are intentionally not emitted by this hook.
+// Claude Code hook events we observe without taking control of the session.
+// Permission decisions and user answers are intentionally not emitted by the
+// push-only observer. The managed-session bridge (bridge.js) is a separate,
+// explicit opt-in mode that does answer PermissionRequest/AskUserQuestion.
 export const EVENTS = [
   'SessionStart', 'SessionEnd', 'Stop', 'StopFailure', 'Notification',
-  'PermissionRequest', 'Elicitation', 'PreToolUse', 'PostToolUse'
+  'PermissionRequest', 'Elicitation', 'PreToolUse', 'PostToolUse', 'UserPromptSubmit'
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -17,6 +19,7 @@ export function commandFor(nodePath, receiverPath, accountId) {
   if (!safePath.test(nodePath) || !safePath.test(receiverPath) || !UUID.test(accountId)) throw new Error('Unsafe executable path or account ID');
   return `"${nodePath}" "${receiverPath}" ${accountId}`;
 }
+
 export function installHooks(settings, command) {
   if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('Settings must be an object');
   const copy = structuredClone(settings);
@@ -31,6 +34,7 @@ export function installHooks(settings, command) {
   }
   return copy;
 }
+
 export function removeHooks(settings, command) {
   const copy = structuredClone(settings);
   for (const event of EVENTS) {
@@ -66,5 +70,16 @@ export function sanitizeEvent(input, accountId, receivedAt = new Date().toISOStr
     Object.assign(event, observeQuotaNotification(input.notification_type));
   }
   if (input.hook_event_name === 'SessionStart' && typeof input.source === 'string' && ['startup', 'resume', 'clear', 'compact'].includes(input.source)) event.startSource = input.source;
+  if (input.hook_event_name === 'PreToolUse' && typeof input.tool_name === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(input.tool_name)) event.toolName = input.tool_name;
+  if (typeof input.model === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(input.model)) event.model = input.model;
   return event;
+}
+
+// Hook event names that can block/decide. The observer must never emit output
+// for these; the managed-session bridge is the only component that may.
+export const DECISION_EVENTS = ['PermissionRequest', 'PreToolUse', 'Elicitation', 'UserPromptSubmit'];
+
+export function assertObserverIsNonBlocking(output) {
+  if (output === undefined || output === null || output === '') return true;
+  throw new Error('Observer hooks must not emit decisions');
 }
