@@ -1,22 +1,25 @@
 {
   "name": "rohan-claude-control-center",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check public/app.js && node --check public/sw.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/popup.js && node --check desktop-ui/app.js"
+    "check": "node --check src/server.js && node --check src/db.js && node --check src/security.js && node --check src/relay.js && node --check src/decisions.js && node --check src/devices.js && node --check src/push.js && node --check src/audit.js && node --check src/routes-owner.js && node --check src/routes-device.js && node --check shared/contract.js && node --check local-agent/index.js && node --check local-agent/relay-client.js && node --check local-agent/state.js && node --check local-agent/pair.js && node --check integration/claude-code/managed-session.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/risk.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check integration/claude-code/adapters/mock.js && node --check integration/claude-code/adapters/sdk.js && node --check integration/claude-code/adapters/cli.js && node --check public/app.js && node --check public/sw.js && node --check desktop-ui/app.js && node --check extension/popup.js && node --check extension/background.js"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.348",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.6.2",
-    "pg": "^8.16.3"
+    "pg": "^8.16.3",
+    "web-push": "^4.0.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

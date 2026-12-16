@@ -1,1 +1,144 @@
-<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0a1020"><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><title>Rohan Claude Control Center</title></head><body><header><div class="brand"><span class="logo">R</span><div><strong>ROHAN</strong><small>CLAUDE CONTROL CENTER</small></div></div><button id="lang" class="ghost">English</button></header><main><section id="login"><div class="intro"><span class="eyebrow">SECURE WORKSPACE</span><h1 data-bn="আবার স্বাগতম" data-en="Welcome back">আবার স্বাগতম</h1><p data-bn="আপনার স্ব-হোস্টেড ওয়ার্কস্পেসে সাইন ইন করুন।" data-en="Sign in to your self-hosted workspace.">আপনার স্ব-হোস্টেড ওয়ার্কস্পেসে সাইন ইন করুন।</p></div><form id="loginForm" class="panel"><label for="password" data-bn="পাসওয়ার্ড" data-en="Password">পাসওয়ার্ড</label><input id="password" type="password" autocomplete="current-password" required><button data-bn="সাইন ইন" data-en="Sign in">সাইন ইন</button></form></section><section id="dashboard" hidden><div class="topline"><div><span class="eyebrow">WORKSPACE / OVERVIEW</span><h1 data-bn="ড্যাশবোর্ড" data-en="Dashboard">ড্যাশবোর্ড</h1><p data-bn="আপনার অ্যাকাউন্ট ও সেশন এক জায়গায়।" data-en="Your accounts and sessions in one place.">আপনার অ্যাকাউন্ট ও সেশন এক জায়গায়।</p></div><button id="logout" class="ghost" data-bn="সাইন আউট" data-en="Sign out">সাইন আউট</button></div><div class="notice" data-bn="শুধু ম্যানুয়াল ট্র্যাকিং: Claude সংযোগ বা দূরবর্তী নিয়ন্ত্রণ এখনও সক্রিয় নয়।" data-en="Manual tracking only: Claude connections and remote control are not yet available.">শুধু ম্যানুয়াল ট্র্যাকিং: Claude সংযোগ বা দূরবর্তী নিয়ন্ত্রণ এখনও সক্রিয় নয়।</div><div class="stats"><article><small>ACCOUNTS</small><strong id="accountCount">0</strong><span>Profiles</span></article><article><small>SESSIONS</small><strong id="sessionCount">0</strong><span>Tracked manually</span></article><article><small>INTEGRATIONS</small><strong>—</strong><span>Not connected</span></article></div><div class="grid"><div><div class="section-title"><div><span class="eyebrow">YOUR WORKSPACE</span><h2>Accounts</h2></div></div><div id="accounts" class="list"></div><h2>Tracked sessions</h2><div id="sessions" class="list"></div></div><aside><form id="accountForm" class="panel"><h2>Add account</h2><label>Name<input name="name" maxlength="100" required placeholder="e.g. Desktop account"></label><label>Platform<select name="platform"><option value="desktop">Claude Desktop</option><option value="website">Claude Website</option><option value="code">Claude Code</option></select></label><button>Add account</button></form><form id="sessionForm" class="panel"><h2>Track a session</h2><label>Account<select name="accountId" id="accountSelect" required></select></label><label>Session name<input name="name" maxlength="150" required></label><label>Project<input name="project" maxlength="200"></label><label>Status<select name="status"><option value="unknown">Unknown</option><option value="running">Running</option><option value="waiting">Waiting</option><option value="limited">Usage limited</option><option value="completed">Completed</option><option value="failed">Failed</option></select></label><button>Add session</button></form></aside></div></section><p id="error" role="alert"></p></main><script src="/app.js" defer></script></body></html>
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080d18">
+<title>RCC Mobile</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo">R</div><div><strong>RCC</strong><small>CLAUDE CONTROL CENTER</small></div></div>
+  <div class="topright">
+    <span id="conn" class="pill off" title="Connection">●</span>
+    <button id="btn-bell" class="iconbtn">🔔<span id="bell-badge" class="badge" hidden>0</span></button>
+  </div>
+</header>
+
+<!-- ============ AUTH: pair or owner login ============ -->
+<main id="view-auth" hidden>
+  <div class="panel authpanel">
+    <div class="eyebrow">MOBILE DEVICE</div>
+    <h1>ডিভাইস Pair করুন</h1>
+    <p>Desktop RCC অ্যাপের <b>Devices → New Pairing Code</b> থেকে কোড নিয়ে এখানে দিন।</p>
+    <label>Pairing Code
+      <input id="in-code" placeholder="RCC-XXXX-XXXX" autocapitalize="characters" autocomplete="one-time-code">
+    </label>
+    <label>ডিভাইসের নাম
+      <input id="in-devname" placeholder="My Phone">
+    </label>
+    <button id="btn-pair" class="primary">Pair করুন</button>
+    <p id="auth-error" class="error" hidden></p>
+    <details><summary>Owner হিসেবে Login (ব্রাউজার)</summary>
+      <label>Password <input id="in-pass" type="password" autocomplete="current-password"></label>
+      <button id="btn-login" class="ghost">Login</button>
+    </details>
+    <p class="fine">Pairing code ৫ মিনিট অপেক্ষা করে এবং একবার ব্যবহারযোগ্য। এই ডিভাইস থেকে সরাসরি Claude Session নিয়ন্ত্রণ করা যাবে।</p>
+  </div>
+</main>
+
+<!-- ============ APP ============ -->
+<main id="view-app" hidden>
+  <section id="screen-home" class="screen">
+    <div class="eyebrow">DASHBOARD</div>
+    <h1>সকল Account ও Session</h1>
+    <div id="home-cards" class="cards"></div>
+    <h2>Active Sessions</h2>
+    <div id="home-sessions" class="list"></div>
+    <div id="home-agent" class="notice"></div>
+  </section>
+
+  <section id="screen-questions" class="screen" hidden>
+    <div class="eyebrow">QUESTIONS</div>
+    <h1>Claude-এর প্রশ্ন</h1>
+    <div id="q-pending" class="list"></div>
+    <h2>সম্পন্ন</h2>
+    <div id="q-done" class="list muted-list"></div>
+  </section>
+
+  <section id="screen-permissions" class="screen" hidden>
+    <div class="eyebrow">PERMISSIONS</div>
+    <h1>অনুমতি চাওয়া হয়েছে</h1>
+    <div id="p-pending" class="list"></div>
+    <h2>সিদ্ধান্তের ইতিহাস</h2>
+    <div id="p-done" class="list muted-list"></div>
+    <p class="fine">Low-risk নির্দিষ্ট Rule ছাড়া Medium/High সবসময় তোমার সিদ্ধান্ত চাবে। কোনো Universal Allow-All নেই।</p>
+  </section>
+
+  <section id="screen-auto" class="screen" hidden>
+    <div class="eyebrow">AUTO CONTINUE</div>
+    <h1>Resume ইতিহাস</h1>
+    <div id="auto-list" class="list"></div>
+    <div class="panel">
+      <h2>কীভাবে কাজ করে</h2>
+      <p>Limit শেষ হলে RCC আসল Reset যাচাই করে (প্রকৃত Probe), তারপর একই Session-এ Resume পাঠায়। একই Continue দুবার যায় না — Idempotency Key দিয়ে বাধাধরা। Anthropic-এর নিজস্ব Auto-Resume চললে RCC বিরত থাকে।</p>
+    </div>
+  </section>
+
+  <section id="screen-notif" class="screen" hidden>
+    <div class="eyebrow">NOTIFICATIONS</div>
+    <h1>সকল Notification</h1>
+    <div id="notif-list" class="list"></div>
+  </section>
+
+  <section id="screen-model" class="screen" hidden>
+    <div class="eyebrow">MODEL &amp; EFFORT</div>
+    <h1>Model ও Reasoning Effort</h1>
+    <div id="model-list" class="list"></div>
+  </section>
+
+  <section id="screen-history" class="screen" hidden>
+    <div class="eyebrow">HISTORY</div>
+    <h1>কাজের ইতিহাস</h1>
+    <div id="hist-list" class="list"></div>
+  </section>
+
+  <section id="screen-devices" class="screen" hidden>
+    <div class="eyebrow">DEVICES</div>
+    <h1>যুক্ত ডিভাইস</h1>
+    <div id="dev-list" class="list"></div>
+    <button id="btn-newcode" class="ghost full">+ নতুন Pairing Code (Desktop যোগ করতে)</button>
+    <div id="newcode-box" class="panel" hidden></div>
+  </section>
+
+  <section id="screen-settings" class="screen" hidden>
+    <div class="eyebrow">SETTINGS</div>
+    <h1>সেটিংস</h1>
+    <div class="panel">
+      <h2>Push Notification</h2>
+      <p id="push-state" class="fine">অবস্থা যাচাই হচ্ছে…</p>
+      <button id="btn-push" class="primary">ফোনে Push চালু করুন</button>
+    </div>
+    <div class="panel">
+      <h2>এই ডিভাইস</h2>
+      <p id="dev-info" class="fine"></p>
+      <button id="btn-heartbeat" class="ghost">Heartbeat পাঠান</button>
+      <button id="btn-unpair" class="danger">এই ডিভাইস Unpair</button>
+    </div>
+    <div class="panel">
+      <h2>RCC সম্পর্কে</h2>
+      <p class="fine">Rohan Claude Control Center · Contract v<span id="ver">1.0.0</span><br>
+      Local Agent + Claude Session Controller + Secure Relay + Mobile Decision System</p>
+    </div>
+  </section>
+</main>
+
+<nav id="tabbar" hidden>
+  <button data-tab="home" class="active">🏠<span>Home</span></button>
+  <button data-tab="questions">❓<span>Questions</span><em id="tab-q" class="badge" hidden></em></button>
+  <button data-tab="permissions">🔐<span>Permissions</span><em id="tab-p" class="badge" hidden></em></button>
+  <button data-tab="auto">🔁<span>Auto</span></button>
+  <button data-tab="notif">🔔<span>Notif</span></button>
+  <button data-tab="model">🧠<span>Model</span></button>
+  <button data-tab="history">📜<span>History</span></button>
+  <button data-tab="devices">📱<span>Devices</span></button>
+  <button data-tab="settings">⚙️<span>Settings</span></button>
+</nav>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

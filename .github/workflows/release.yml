@@ -1,0 +1,135 @@
+# RCC release pipeline (Master Plan §12):
+#   stable tag (v*) -> test -> Windows NSIS build -> SHA-256 -> GitHub Release
+#   + signed updater artifacts (latest.json + .sig) when signing secrets exist.
+#
+# Required repository secrets for signed auto-update:
+#   RCC_UPDATER_PUBLIC_KEY      - base64 public key (tauri signer generate)
+#   RCC_UPDATER_PRIVATE_KEY     - minisign private key file contents
+#   RCC_UPDATER_KEY_PASSWORD    - key password (empty string if none)
+# Signature verification is NEVER disabled: builds without secrets simply ship
+# without updater artifacts; builds with secrets always verify on install.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      build_updater:
+        description: 'Build signed updater artifacts (requires secrets)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static checks
+        run: npm run check
+
+      - name: Tests
+        run: npm test
+
+      - name: Determine version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="$(node -p "require('./package.json').version")-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Building RCC $V"
+
+      - name: Prepare updater config (when secrets present)
+        id: updater
+        shell: bash
+        env:
+          PUBKEY: ${{ secrets.RCC_UPDATER_PUBLIC_KEY }}
+        run: |
+          if [ -n "$PUBKEY" ]; then
+            cat > tauri.updater.json <<EOF
+          {
+            "version": "${{ steps.ver.outputs.version }}",
+            "bundle": { "createUpdaterArtifacts": true },
+            "plugins": {
+              "updater": {
+                "pubkey": "$PUBKEY",
+                "endpoints": [
+                  "https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/latest.json"
+                ]
+              }
+            }
+          }
+          EOF
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Updater artifacts: ENABLED (signed)"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::RCC_UPDATER_PUBLIC_KEY not set — building WITHOUT updater artifacts (signature verification is not disabled; the feature activates once secrets are configured)."
+          fi
+
+      - name: Build Tauri app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.RCC_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.RCC_UPDATER_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.updater.outputs.enabled }}" = "true" ]; then
+            npx tauri build --config tauri.updater.json
+          else
+            npx tauri build
+          fi
+
+      - name: Collect artifacts
+        id: collect
+        shell: bash
+        run: |
+          mkdir -p dist
+          EXE=$(ls target/release/bundle/nsis/*.exe 2>/dev/null | head -1)
+          if [ -z "$EXE" ]; then echo "NSIS installer not found"; exit 1; fi
+          cp "$EXE" dist/Rohan-Claude-Control-Center-Setup.exe
+          SIG="${EXE}.sig"
+          if [ -f "$SIG" ]; then cp "$SIG" dist/Rohan-Claude-Control-Center-Setup.exe.sig; fi
+          LJ=$(ls target/release/bundle/nsis/latest.json 2>/dev/null || find target/release/bundle -name latest.json 2>/dev/null | head -1)
+          if [ -n "$LJ" ] && [ -f "$LJ" ]; then cp "$LJ" dist/latest.json; fi
+          (cd dist && sha256sum * > SHA256SUMS 2>/dev/null || shasum -a 256 * > SHA256SUMS)
+          ls -la dist
+          echo "files=$(ls dist | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release (stable tags only)
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/Rohan-Claude-Control-Center-Setup.exe \
+            $( [ -f dist/Rohan-Claude-Control-Center-Setup.exe.sig ] && echo dist/Rohan-Claude-Control-Center-Setup.exe.sig ) \
+            $( [ -f dist/latest.json ] && echo dist/latest.json ) \
+            dist/SHA256SUMS \
+            --title "Rohan Claude Control Center ${{ steps.ver.outputs.version }}" \
+            --generate-notes \
+            || gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+      - name: Upload build artifacts (non-tag runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rcc-windows-${{ steps.ver.outputs.version }}
+          path: dist/

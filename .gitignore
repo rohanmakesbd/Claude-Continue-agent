@@ -3,3 +3,8 @@ node_modules/
 *.log
 .DS_Store
 src-tauri/target/
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+tauri.updater.json

@@ -1,87 +1,85 @@
 # ROHAN CLAUDE CONTROL CENTER (RCC)
 
-## বর্তমান অবস্থা: অসম্পূর্ণ ভিত্তি
+**একটি কেন্দ্রীয় Control Center যা তোমার Claude ব্যবহারকে ফোন থেকে পরিচালনাযোগ্য করে।**
 
-এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয়। বর্তমানে একটি স্ব-হোস্টেড, এক-ব্যবহারকারীর ম্যানুয়াল অ্যাকাউন্ট ও সেশন তালিকা আছে। অ্যাকাউন্টের নাম, প্ল্যাটফর্ম, সেশনের নাম, প্রকল্প ও অবস্থা নিজে লিখতে হয়। এই তথ্য Claude থেকে আসে না। কোনো Claude অ্যাকাউন্টে লগইন করা হয় না এবং কোনো নির্দেশ পাঠানো হয় না। **ইন্টারনেটে উন্মুক্ত করবেন না; উৎপাদন ব্যবহারের জন্য প্রস্তুত নয়।**
+Claude Code-এর কাজ চলাকালীন প্রশ্নের উত্তর, Permission Allow/Deny, Usage Limit শেষ হলে যাচাই-সহ স্বয়ংক্রিয় Resume — সবই তোমার মোবাইল থেকে। Windows Desktop + Mobile PWA + Browser Extension — তিন জায়গা থেকে একটি ড্যাশবোর্ড।
 
-### Windows EXE ডাউনলোড
+> **সত্যি কথা বলা অবস্থা:** RCC 1.0.0-এর সব ফিচার কোড + automated test দিয়ে প্রমাণিত, তবে কিছুটা বাস্তব ডিভাইসে যাচাই বাকি — বিস্তারিত [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)-এ। কোনো ফিচার শুধু UI-তে দেখানো হয়নি, প্রতিটির আসল কাজ করার পথ আছে।
 
-- [সর্বশেষ Release থেকে সরাসরি EXE ডাউনলোড করুন](https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/Rohan-Claude-Control-Center-Setup.exe) অথবা [Latest Release](https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest) খুলে Assets থেকে একই ফাইল নিন। সফল stable release প্রকাশ না হওয়া পর্যন্ত লিংকটি কাজ করবে না।
-- Actions থেকে: GitHub → **Actions** → **Windows desktop build** → সর্বশেষ সফল run → **Artifacts** → `Rohan-Claude-Control-Center-Setup.exe` নির্বাচন করুন। নতুন workflow-এর artifact সরাসরি EXE, ZIP নয়; GitHub-এ সাইন ইন এবং উপযুক্ত access লাগতে পারে। Artifact ৯০ দিন রাখা হয় (repository নীতিতে কম হতে পারে)। পুরোনো run-গুলির artifact ZIP হতে পারে।
+---
 
-ডেস্কটপ শেলটি পরীক্ষামূলক ও অসম্পূর্ণ; এটি পূর্ণ RCC বা Claude remote control নয়।
+## কী কী আছে (Quick Overview)
 
-### চালু করা (Docker Compose)
+| অংশ | কাজ |
+|-----|-----|
+| **Local Agent** (`local-agent/`) | PC-তে চলে: Claude Session চালায়, Relay-এর সঙ্গে যোগাযোগ রাখে, নেটওয়ার্ক গেলে queue-তে রেখে ফিরে পাঠায়, restart-এ অবস্থা ফিরিয়ে আনে |
+| **Managed Session** (`integration/claude-code/`) | Agent SDK দিয়ে আসল Claude Session: `AskUserQuestion` → ফোনে প্রশ্ন, `canUseTool` → ফোনে Allow/Deny, একই Session ID ধরে Resume |
+| **Auto-Continue Engine** | Limit শেষ হলে **আসল Reset যাচাই করে** (প্রকৃত probe) → একই Session-এ Resume। একই Continue দুবার যায় না (Idempotency Key)। Anthropic-এর নিজস্ব Resume চললে RCC বিরত থাকে। **Limit কখনো bypass হয় না।** |
+| **Secure Relay** (`src/relay.js`) | Authenticated WebSocket: একটি Account-এর সিদ্ধান্ত অন্য Account-এ যায় না। Device token hash + refresh rotation |
+| **Permission Rules** | Low risk = নির্দিষ্ট Rule দিয়ে আগে থেকেই Allow; Medium/High = **সবসময় মানুষের সিদ্ধান্ত**। Universal Allow-All নেই। Timeout = Deny (fail-safe) |
+| **Mobile PWA** (`public/`) | Pair করে ফোনেই: প্রশ্নের উত্তর, Allow/Deny, Resume ledger, Push notification, History |
+| **Desktop Dashboard** (`desktop-ui/`) | সব screens: Dashboard, Accounts, Sessions, Agent Manager, Auto Continue, Questions, Permissions, Devices, Model & Effort, Usage, History, Security, Updates, Diagnostics — `http://localhost:3000/desktop/` |
+| **Chrome Extension** (`extension/`) | claude.ai-এর দৃশ্যমান limit/question status RCC-তে পাঠায় + pending badge |
+| **Backend** (`src/`) | Fastify + PostgreSQL (production) / SQLite (local-first-run): pairing, questions, permissions, resume ledger, push, audit, analytics |
+| **Tauri Shell** (`src-tauri/`) | Windows app: tray, autostart, close-to-tray, Signed auto-updater (verification কখনো বন্ধ হয় না) |
+| **CI/CD** (`.github/workflows/`) | `ci.yml` test · `windows.yml` EXE · `release.yml` tag → Release + signed `latest.json` · `updater.yml` key gate |
 
-Docker এবং Compose ইনস্টল করুন। রিপোজিটরির রুটে `.env` তৈরি করুন:
+---
 
-```dotenv
-POSTGRES_PASSWORD=choose_a_long_random_alphanumeric_password
-RCC_PASSWORD=choose_another_long_random_password_at_least_16_chars
-PUBLIC_ORIGIN=http://localhost:3000
-```
+## দ্রুত শুরু (Local)
 
-Compose-এর database URL-এ বিশেষ অক্ষরের URL encoding প্রয়োজন, তাই উদাহরণে অক্ষর ও সংখ্যা ব্যবহার করুন। এই ফাইল কাউকে দেবেন না। এরপর:
-
-```sh
-docker compose up -d --build
-docker compose exec app node src/server.js --migrate
-```
-
-কম্পিউটারে `http://localhost:3000` খুলে RCC_PASSWORD দিয়ে প্রবেশ করুন। অ্যাকাউন্ট যোগ করার পরে সেশন যোগ করুন এবং অবস্থা ম্যানুয়ালি পরিবর্তন করুন। অ্যাকাউন্ট মুছলে তার সব ট্র্যাক করা সেশন মুছে যাবে। বন্ধ করতে `docker compose down`; ডেটা ভলিউম রয়ে যাবে। `docker compose down -v` ডেটা মুছে ফেলে।
-
-এই সেটআপ শুধু localhost-এ bind করে; ফোন থেকে বা বাইরের নেটওয়ার্ক থেকে নিরাপদ প্রবেশ, device pairing, এবং TLS এখনো বাস্তবায়িত নয়। পাসওয়ার্ড/প্রকল্পে সংবেদনশীল তথ্য লিখবেন না। ব্রাউজার সেশন সার্ভার রিস্টার্টে শেষ হয়।
-
-### অনুপস্থিত বৈশিষ্ট্য ও সীমাবদ্ধতা
-
-- পরীক্ষাহীন Tauri ডেস্কটপ শেলের সোর্সে tray, startup ও স্থানীয় SQLite সেটিংস আছে। এটি কার্যকর local Claude agent নয়। কোনো EXE/release তৈরি বা যাচাই করা হয়নি; স্বাক্ষরিত updater নেই।
-- ঐচ্ছিক Claude Code hook সরঞ্জাম শুধু স্থানীয় ফাইলে সীমিত metadata লিখে; এটি ড্যাশবোর্ডে যুক্ত নয় এবং বাস্তব Claude দিয়ে পরীক্ষিত নয়। Chrome extension কেবল বোতাম চাপলে দৃশ্যমান পৃষ্ঠায় সম্ভাব্য limit লেখার diagnostic দেখায়; account connection নয়। Claude Desktop/VS Code-এর স্বতন্ত্র adapter এবং প্রশ্ন/permission গ্রহণ বা উত্তর পাঠানো নেই।
-- Auto-continue, push notification, relay, WebSocket, device pairing ও revocation নেই। Model/effort control নেই। একটি মৌলিক PWA manifest ও static-asset service worker আছে; installability Android-এ পরীক্ষা করা হয়নি।
-- বাংলা কেবল ইন্টারফেসের কিছু অংশে আছে; সম্পূর্ণ অনুবাদ নেই। ডেটা export, সম্পূর্ণ audit history ও automated cleanup নেই।
-- এই সংস্করণে একটিমাত্র ভাগ করা সার্ভার পাসওয়ার্ড; refresh token, MFA, per-device পরিচয় ও বহুব্যবহারকারী বিচ্ছিন্নতা নেই। Production security review করা হয়নি।
-
-## English technical notes
-
-### Implemented
-
-Node 22/Fastify service, PostgreSQL schema migration, manually managed account and session records with account-scoped status updates, a responsive static UI, local password login, HttpOnly/SameSite session cookie, origin checks for state-changing requests, basic rate limiting, and a database-aware health endpoint. Password and session tokens are not stored in the database; sessions are process-local and expire after eight hours. Account/session data is plaintext in PostgreSQL. Do not use this as a substitute for the requested secure relay.
-
-### Local development
-
-Create a PostgreSQL database and export `DATABASE_URL`, `RCC_PASSWORD` (minimum 16 characters) and `PUBLIC_ORIGIN=http://localhost:3000`; see `.env.example`. Then:
-
-```sh
+```bash
 npm ci
-node src/server.js --migrate
-npm start
-npm run check
-npm test
+export RCC_PASSWORD='a-strong-password-at-least-16-chars'
+npm start            # backend on :3000 (SQLite auto-migrate, VAPID auto-generate)
 ```
 
-The migration is idempotent for the initial schema, but there is no versioned migration runner yet. `/health` returns 503 if PostgreSQL is unavailable. `PUBLIC_ORIGIN` must be an exact HTTPS origin, except localhost HTTP is accepted. This is not a complete deployment security design; do not expose it publicly. The service trusts no proxy headers, and the in-memory rate limit/session store is not suitable for a replicated service.
+- **Mobile PWA:** `http://localhost:3000/` → Owner login অথবা Pairing code দিয়ে device pair
+- **Desktop Dashboard:** `http://localhost:3000/desktop/`
+- **Local Agent:** `node local-agent/pair.js --url http://localhost:3000 --code RCC-XXXX-XXXX --name "Windows PC"` তারপর `node local-agent/index.js`
+- **Managed Session চালু:** agent config-এ `defaultAdapter: "sdk"` (বাস্তব `claude` CLI + credentials লাগবে) অথবা `"mock"` (ডেমো/টেস্ট, কোনো Claude account ছাড়াই পুরো journey চলে)
 
-### Verification and releases
+Production (PostgreSQL): `DATABASE_URL=postgres://… npm start` · `docker compose up` দেখুন।
 
-Unit tests cover security helper functions, not real Claude integrations or a running PostgreSQL instance. CI installs dependencies, checks JavaScript syntax, and runs unit tests. The Windows workflow builds an NSIS installer and uploads it as an unarchived EXE artifact. A successful push of a stable version tag such as `v1.0.0` also creates a GitHub Release with that same EXE. Publishing requires the repository to permit the workflow token to write contents. No signing keys or signed updater are configured; this link is not a claim that a release exists or that the installer is verified.
+## গঠন (Repository Layout)
 
-Self-hosted HTTPS/Render deployment, encrypted credential storage, automated migrations, reliable recovery and notification delivery require further implementation and review before deployment. Free hosting that sleeps cannot guarantee continuous notifications. The current application never stores Claude cookies or credentials.
-
-
-### ঐচ্ছিক Claude Code hook (স্থানীয় পরীক্ষামূলক ব্যবহার)
-
-প্রথমে RCC-তে একটি Code account তৈরি করুন এবং সাইন ইন থাকা অবস্থায় `/api/state` থেকে তার UUID নিন। এই UUID সঠিক account-এর সঙ্গে মিলানো ব্যবহারকারীর দায়িত্ব; ভুল UUID দিলে event ভুলভাবে চিহ্নিত হবে। আলাদা Claude profile-এর জন্য উপযুক্ত settings file নির্দিষ্ট করুন। Node.js থাকতে হবে। settings file edit করার আগে Claude Code বন্ধ রাখুন; একই সময়ে অন্য কোনো প্রোগ্রাম settings পরিবর্তন করলে পরিবর্তন হারাতে পারে।
-
-```sh
-node integration/claude-code/manage.js install ACCOUNT_UUID --yes
-node integration/claude-code/manage.js remove ACCOUNT_UUID --yes
+```
+shared/contract.js          # একটিমাত্র Data Contract (সব message এটি validate করে)
+src/                        # Backend: server, relay, decisions, devices, push, audit, routes
+migrations/                 # PostgreSQL (001,002) + SQLite mirror
+local-agent/                # Background agent: relay client, state (SQLite), pair, HTTP control
+integration/claude-code/    # Managed session manager, auto-continue, risk rules, adapters (sdk/cli/mock), hooks
+public/                     # Mobile PWA (Screens + Web Push SW)
+desktop-ui/                 # Desktop dashboard (18 screens) — /desktop/
+extension/                  # Chrome MV3 website adapter
+src-tauri/                  # Windows shell + signed updater
+test/                       # 17 automated tests incl. full journey acceptance test
+.github/workflows/          # ci, windows, release, updater
 ```
 
-একটি আলাদা settings file-এর জন্য command-এর শেষে `--settings PATH` যোগ করুন। tool বর্তমান file-এর backup করে এবং নিজস্ব hook ছাড়া অন্য hook সংরক্ষণ করে; managed-settings.json পরিবর্তন করে না। পরিবর্তনের আগে backup যাচাই করুন। Node executable বা repository সরালে প্রথমে hook অপসারণ করুন। metadata `~/.rcc/claude-code-events.jsonl`-এ জমা হয় (Windows-এ user home)। ফাইলে account UUID, Claude session ID, event type ও সময় থাকে, প্রশ্ন/command/text থাকে না। ফাইল নিজে নিয়মিত মুছতে হবে; এটি PostgreSQL বা ফোনে পাঠানো হয় না। Permissions কেবল লক্ষ্য করা হয়, অনুমোদন বা অস্বীকার করা হয় না। সত্যিকারের Claude Code-এ পরীক্ষা করা হয়নি।
+## নিরাপত্তা (সংক্ষেপে)
 
-### Chrome diagnostic extension
+- Pairing code: ৫ মিনিট, একবার ব্যবহারযোগ্য; access token ১৫ মিনিট + refresh rotation (ব্যবহারেই পুরনোটি মরে যায়); সব hash SHA-256, compare constant-time
+- Owner cookie: HttpOnly + SameSite + Origin CSRF check; rate limiting চালু
+- Permission: Low/Medium/High tier — **কোনো Universal Allow-All নেই**; timeout-এ deny
+- Account isolation: প্রতিটি DB row `account_id` সহ + code-level scoping + journey test
+- Updater: Public key অ্যাপে, **Private key শুধু GitHub Secrets-এ**; signature verification কখনো disable হয় না
+- বিস্তারিত: [SECURITY.md](./SECURITY.md)
 
-Chrome-এর `chrome://extensions` খুলে Developer mode চালু করুন, **Load unpacked** নির্বাচন করে `extension` ফোল্ডার দিন। Claude-এর `https://claude.ai` ট্যাব খুলে extension-এর **Inspect current page** চাপুন। এটি শুধু দৃশ্যমান ইংরেজি লেখা থেকে সম্ভাব্য usage limit অনুমান করে; ভুল হতে পারে। কোনো credentials পড়ে না এবং কোনো event পাঠায় না। extension সরাতে একই পৃষ্ঠা থেকে Remove করুন।
+## পরীক্ষা
 
-### Windows build ও ডেস্কটপ শেল
+```bash
+npm run check   # সব ফাইলের syntax
+npm test        # ১৭ tests: security, hooks + পুরো journey (question→answer, permission→decision, limit→resume, dedupe, native-skip, isolation)
+```
 
-`.github/workflows/windows.yml` ম্যানুয়ালি বা `v*` tag-এ Windows runner-এ Rust ও Node দিয়ে NSIS build চেষ্টা করে এবং successful হলে Actions artifact দেয়। সফল stable `vMAJOR.MINOR.PATCH` tag build একই EXE GitHub Release-এ প্রকাশ করে; updater artifact sign করা হয় না। এই শেলে tray menu, startup toggle ও SQLite সেটিংসের source আছে; কোনো relay, Claude integration বা background agent নেই। Windows build, tray ও startup বাস্তব Windows-এ যাচাই করা হয়নি। অ্যাপটি React নয় এবং পূর্ণ ডেস্কটপ product নয়।
+## সীমাবদ্ধতা (স্পষ্টভাবে)
+
+- PC বন্ধ থাকলে Local Claude Session চলবে না।
+- Claude Website সাধারণ Chat-এ সর্বজনীন Remote API নেই → monitoring + সীমিত control (extension)।
+- RCC Managed Session = Agent SDK; External CLI/VS Code session observe/resume পর্যন্ত।
+- বাস্তব Android push, Windows install, signed update — যাচাইয়ের ধাপ ও ফলাফল [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md)-এ সৎভাবে তালিকাভুক্ত।
+
+---
+
+**Master Plan:** [MASTER_PLAN.md](./MASTER_PLAN.md) · **Status:** [IMPLEMENTATION_STATUS.md](./IMPLEMENTATION_STATUS.md) · **License:** MIT

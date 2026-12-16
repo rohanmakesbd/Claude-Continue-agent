@@ -17,3 +17,18 @@ try {
     }
   }
 } catch { /* Observation failures must not affect Claude's permission decisions. */ }
+
+// Forward to the RCC local agent when it is running (best effort, 500ms).
+// The JSONL file above remains the durable local record either way.
+try {
+  const agentPort = process.env.RCC_AGENT_PORT || '39217';
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), 500);
+  await fetch(`http://127.0.0.1:${agentPort}/event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(process.env.RCC_AGENT_TOKEN ? { 'X-RCC-Token': process.env.RCC_AGENT_TOKEN } : {}) },
+    body: JSON.stringify({ accountId: account, sessionId: session, event, receivedAt: new Date().toISOString() }),
+    signal: controller.signal,
+  }).catch(() => {});
+  clearTimeout(t);
+} catch { /* agent not running — JSONL already written */ }

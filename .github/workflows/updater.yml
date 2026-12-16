@@ -1,0 +1,81 @@
+# Updater key gate: validates that signing secrets exist and are well-formed,
+# then runs a signed build smoke test on Windows. Never prints or exports the
+# private key; signature verification stays enabled everywhere.
+
+name: Updater keys check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        env:
+          PUBKEY: ${{ secrets.RCC_UPDATER_PUBLIC_KEY }}
+          PRIVKEY: ${{ secrets.RCC_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "$PUBKEY" ] || [ -z "$PRIVKEY" ]; then
+            echo "::error::Missing secrets. Generate keys locally with: npx tauri signer generate -w rcc-updater-key.pem  then store the .pem contents in RCC_UPDATER_PRIVATE_KEY, the printed public key in RCC_UPDATER_PUBLIC_KEY, and the password (or empty) in RCC_UPDATER_KEY_PASSWORD. Never commit the private key."
+            exit 1
+          fi
+          # Public key must be base64 (minisign: 42+ chars decoded, we accept >= 32)
+          if ! echo "$PUBKEY" | base64 -d > /dev/null 2>&1; then
+            echo "::error::RCC_UPDATER_PUBLIC_KEY is not valid base64."
+            exit 1
+          fi
+          echo "Public key OK ($(echo -n "$PUBKEY" | wc -c) chars base64)."
+
+  signed-build:
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Signed Tauri build smoke test
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.RCC_UPDATER_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.RCC_UPDATER_KEY_PASSWORD }}
+        run: |
+          PUBKEY="${{ secrets.RCC_UPDATER_PUBLIC_KEY }}"
+          cat > tauri.updater.json <<EOF
+          {
+            "bundle": { "createUpdaterArtifacts": true },
+            "plugins": {
+              "updater": {
+                "pubkey": "$PUBKEY",
+                "endpoints": [
+                  "https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/latest.json"
+                ]
+              }
+            }
+          }
+          EOF
+          npx tauri build --config tauri.updater.json
+      - name: Verify signature artifacts exist
+        shell: bash
+        run: |
+          SIG=$(find target/release/bundle -name "*.exe.sig" | head -1)
+          LJ=$(find target/release/bundle -name "latest.json" | head -1)
+          if [ -z "$SIG" ] || [ -z "$LJ" ]; then
+            echo "::error::Signed updater artifacts were not produced (sig=$SIG latest=$LJ)."
+            exit 1
+          fi
+          echo "Signed artifacts OK: $SIG $LJ"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updater-smoke
+          path: |
+            target/release/bundle/nsis/*.sig
+            target/release/bundle/**/latest.json

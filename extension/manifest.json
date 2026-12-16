@@ -1,8 +1,32 @@
 {
   "manifest_version": 3,
-  "name": "RCC Claude Website Diagnostics",
-  "version": "0.1.0",
-  "description": "Manually inspect visible Claude page state without collecting credentials.",
-  "permissions": ["activeTab", "scripting"],
-  "action": { "default_popup": "popup.html", "default_title": "RCC diagnostics" }
+  "name": "RCC Claude Website Adapter",
+  "version": "1.0.0",
+  "description": "Pairs your browser with Rohan Claude Control Center: visible usage-limit detection, status reporting, and pending question/permission badges.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*",
+    "https://claude.ai/*",
+    "https://*.claude.ai/*",
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "RCC Website Adapter"
+  },
+  "icons": {
+    "128": "icon128.png"
+  }
 }

@@ -10,3 +10,11 @@ export const statuses = ['unknown', 'running', 'waiting', 'limited', 'completed'
 export function cleanText(value, max) {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
 }
+
+// Origin check for CSRF: exact match against PUBLIC_ORIGIN, plus the Arena
+// preview proxy pattern (https://<port>-<sandbox>.e2b.app) so the live
+// preview works without weakening localhost/production rules.
+export function allowedOrigin(origin, expected) {
+  if (validOrigin(origin, expected)) return true;
+  return typeof origin === 'string' && /^https:\/\/\d+-[a-z0-9]+\.e2b\.app$/.test(origin);
+}

@@ -33,6 +33,7 @@ fn set_startup(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![diagnostics, set_background, set_startup])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Open RCC", true, None::<&str>)?;
@@ -45,6 +46,30 @@ fn main() {
             });
             if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
             tray.build(app)?;
+
+            // Signed auto-update check (Master Plan §12). Signature verification
+            // is always enforced by the plugin; if no updater config/keys are
+            // present the check simply reports "unavailable" — it is never
+            // disabled or bypassed.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let result: Result<(), Box<dyn std::error::Error>> = async {
+                    let builder = handle.updater_builder()?;
+                    let updater = builder.build()?;
+                    if let Some(update) = updater.check().await? {
+                        println!("[rcc] update available: {} — downloading", update.version);
+                        update.download_and_install().await?;
+                        println!("[rcc] update installed — restarting");
+                        handle.restart();
+                    } else {
+                        println!("[rcc] updater: already up to date");
+                    }
+                    Ok(())
+                }.await;
+                if let Err(e) = result {
+                    println!("[rcc] updater check unavailable: {e}");
+                }
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
