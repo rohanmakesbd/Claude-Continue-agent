@@ -3,7 +3,7 @@
 > আপনার Claude Code সেশনಗಳ (ও Claude অ্যাকাউন্ট A/B) জন্য একটি ব্যক্তিগত রিমোট কন্ট্রোল প্লেন:
 > Windows desktop app + local background agent + Node/Fastify/PostgreSQL backend + installable mobile PWA + Chrome website adapter।
 
-**অবস্থা (সৎ হিসাব):** এই রিপোজিটরির কোডে সব মূল ফিচার লেখা আছে এবং যেখানে স্যান্ডবক্সে সম্ভব সেখানে **স্বয়ংক্রিয় টেস্টে যাচাই করা হয়েছে (৪৪টি টেস্ট পাস)**। তবে এই পরিবেশে **Windows, প্রকৃত Claude Code/Claude Agent SDK, প্রকৃত ফোনে PWA install এবং Web Push পাঠানো যাচাই করা সম্ভব হয়নি** — সেগুলো "যাচাই হয়নি" হিসেবে [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)-এ আলাদা করে লেখা আছে। মিথ্যা দাবি নেই।
+**অবস্থা (সৎ হিসাব):** এই রিপোজিটরির কোডে সব মূল ফিচার লেখা আছে এবং যেখানে স্যান্ডবক্সে সম্ভব সেখানে **স্বয়ংক্রিয় টেস্টে যাচাই করা হয়েছে (৪৬টি টেস্ট পাস)**। তবে এই পরিবেশে **Windows, প্রকৃত Claude Code/Claude Agent SDK, প্রকৃত ফোনে PWA install এবং Web Push পাঠানো যাচাই করা সম্ভব হয়নি** — সেগুলো "যাচাই হয়নি" হিসেবে [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)-এ আলাদা করে লেখা আছে। মিথ্যা দাবি নেই।
 
 ---
 
@@ -87,7 +87,8 @@ node integration/claude-code/manage.js remove <ACCOUNT_UUID> --yes
 
 ```sh
 npm run check      # সব JS ফাইলের syntax check
-npm test           # ৪৪টি টেস্ট (pg-mem + প্রকৃত HTTP/WebSocket সার্ভার + fake SDK)
+npm test           # ৪৬টি টেস্ট (pg-mem + প্রকৃত HTTP/WebSocket সার্ভার + fake SDK)
+npm run bundle:agent  # ঐচ্ছিক: single-executable SEA agent বানিয়ে test/sea.test.js চালু করে
 ```
 
 ---
@@ -123,7 +124,7 @@ npm test           # ৪৪টি টেস্ট (pg-mem + প্রকৃত H
 | `extension/` | Chrome MV3 website adapter (`manifest.json`, `background.js`, `heuristics.js`, `popup.*`) |
 | `src-tauri/` | Desktop shell (Rust): tray, autostart, agent child process, loopback proxy, updater config |
 | `scripts/bundle-agent-windows.ps1` | esbuild + Node SEA → `rcc-agent.exe` |
-| `test/` | ৪৪টি টেস্ট: realtime, bridge, web, hooks, security, auto-continue, session-controller, local-agent |
+| `test/` | ৪৬টি টেস্ট: realtime, bridge, web, hooks, security, auto-continue, session-controller, local-agent |
 | `src-tauri/src/main.rs` | Tauri commands (`local_request`, `diagnostics`, `emergency_stop`, …) |
 
 ---

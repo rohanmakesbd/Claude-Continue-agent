@@ -12,7 +12,8 @@
     "agent:pair": "node local-agent/main.js pair",
     "check:all": "npm run check && node --test",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build --bundles nsis"
+    "desktop:build": "tauri build --bundles nsis",
+    "bundle:agent": "node scripts/bundle-agent-local.mjs"
   },
   "engines": {
     "node": ">=22"

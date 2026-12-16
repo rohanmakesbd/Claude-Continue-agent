@@ -2,7 +2,7 @@
 
 এই ফাইলটি কোড ও পরীক্ষার প্রকৃত অবস্থা বলে। কোনো দাবি যাচাই না করে "সম্পন্ন" লেখা হয়নি।
 
-**পরিবেশের সীমা:** এই স্যান্ডবক্সে Linux + Node 22 + pg-mem আছে; **Windows, Rust/Cargo, প্রকৃত PostgreSQL, প্রকৃত ফোন/Web Push, প্রকৃত Claude Code CLI এবং `@anthropic-ai/claude-agent-sdk` runtime নেই**। তাই সেগুলোর যাচাই "যাচাই হয়নি" হিসেবে নিচে আলাদা। স্বয়ংক্রিয় টেস্ট: **44/44 pass** (`node --test`), syntax check সব ফাইলে pass (`npm run check`)।
+**পরিবেশের সীমা:** এই স্যান্ডবক্সে Linux + Node 22 + pg-mem আছে; **Windows, Rust/Cargo, প্রকৃত PostgreSQL, প্রকৃত ফোন/Web Push, প্রকৃত Claude Code CLI এবং `@anthropic-ai/claude-agent-sdk` runtime নেই**। তাই সেগুলোর যাচাই "যাচাই হয়নি" হিসেবে নিচে আলাদা। স্বয়ংক্রিয় টেস্ট: **46/46 pass** (`node --test`), syntax check সব ফাইলে pass (`npm run check`)।
 
 ---
 
@@ -58,11 +58,12 @@
 | `test/local-agent.test.js` | 4 | agent pair/connect, device-scoping, resume staging, hook log tailing |
 | `test/bridge.test.js` | 6 | PermissionRequest → phone allow(session) → `updatedPermissions`; AskUserQuestion → answers; Elicitation accept/fields; offline fail-open (empty stdout); timeout fail-open; `resolveHookOutput`; hook manager install/backup/idempotent/diagnose/remove/managed-settings refusal |
 | `test/web.test.js` | 5 | PWA asset serving + safe templates + SW push/no API cache; extension heuristics; extension observation ingestion + snapshot; auto-continue verify sent→verified/failed without retry; desktop local API (token injection, 401 without token, Host `evil.example.com` and `evil.example.com:port` rejected, cross-origin rejected, hooks diagnose) |
+| `test/sea.test.js` | 1 | SEA single-executable agent: `hook-observer` writes event log & prints nothing; `hook-bridge` fails open (exit 0, empty stdout) when offline |
 | `test/auto-continue.test.js` | 3 | quota notification policy (native resume, stale, disabled) |
 | `test/hooks.test.js` + `hooks-integration.test.js` | ~ | hook sanitizer, install/remove, observer never emits decisions, StopFailure, bridge events |
 | `test/security.test.js`, `device-security.test.js` | ~ | password hashing/origin, pairing codes, token formats, rate limiting |
 
-**মোট 44টি টেস্ট pass, 0 fail** (`node --test`, 2026-12-16)।
+**মোট 46টি টেস্ট pass, 0 fail** (`node --test`, 2026-12-16)। `test/sea.test.js` SEA binary না থাকলে skip হয়; `npm run bundle:agent` চালানোর পর পাস করে (এখানে চালানো হয়েছে)।
 
 ---
 

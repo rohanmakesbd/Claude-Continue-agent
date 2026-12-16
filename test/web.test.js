@@ -249,3 +249,16 @@ test('desktop local API serves the desktop UI with an injected token and rejects
     await rm(stateDir, { recursive: true, force: true });
   }
 });
+
+test('public dashboard viewport uses responsive layout rules', async () => {
+  const css = await readFile('public/style.css', 'utf8');
+  assert.match(css, /grid-template-columns:\s*248px minmax\(0, 1fr\)/);
+  assert.match(css, /@media \(max-width: 860px\)/);
+  assert.match(css, /\.sidebar\.open/);
+  const html = await readFile('public/index.html', 'utf8');
+  assert.match(html, /id="sidebar"/);
+  assert.match(html, /data-nav="questions"/);
+  assert.match(html, /data-nav="permissions"/);
+  assert.match(html, /data-nav="auto-continue"/);
+  assert.match(html, /id="pair-form"/);
+});
