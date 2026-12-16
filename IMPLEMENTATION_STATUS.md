@@ -6,10 +6,10 @@ This is a delivery checklist and an explicit boundary against overclaiming. Vers
 
 - [x] Existing Node/Fastify and PostgreSQL manual account/session tracker preserved.
 - [x] Origin checks, password login, rate limiting, HTTP security headers, database health endpoint remain in place.
-- [x] Tauri desktop UI has Dashboard, Diagnostics, Settings, and About navigation; status text distinguishes the disconnected Claude adapter and remote relay from local SQLite availability.
+- [x] Tauri desktop UI has Dashboard, local Claude Account Profiles, Diagnostics, Settings, and About navigation; account profile CRUD persists in SQLite without storing credentials.
 - [x] Existing Tauri settings persistence, tray menu/open/exit flow, close-to-tray behavior, and per-user startup toggle remain in place. Tray click now opens the window.
 - [x] Claude Code hook manager installs/removes observer hooks idempotently, preserves unrelated settings, writes a backup, does not edit managed settings, and now offers read-only diagnostics.
-- [x] Hook observer recognizes the requested event names, validates account/session IDs, stores only selected metadata in a local JSONL log, caps the log at 2 MiB, and never emits a hook decision. It does not transmit events to the dashboard.
+- [x] Hook observer recognizes the requested event names, validates account/session IDs, stores only selected metadata in a local JSONL log, caps the log at 2 MiB, and never emits a hook decision. Desktop reads this actual local log and renders recent event records. It does not transmit events to the web dashboard or control the originating session.
 - [x] Pure, fail-closed quota-notification policy recognizes `quota_auto_resume_fired`, `quota_auto_resume_stale`, and `quota_auto_resume_disabled`; a successful native resume is explicitly classified as “do not send duplicate Continue.” Recovery eligibility requires independently verified reset, retry permission, and exact session match. This policy is not wired to a remote controller and does not send prompts.
 - [x] Existing Android-oriented PWA shell, static asset service worker, and manual tracking dashboard remain. Installability has not been verified on a device.
 - [x] Node syntax checks and unit/integration-style isolated tests pass in this workspace (see final report).
