@@ -82,10 +82,17 @@ fn set_startup(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     if enabled { manager.enable().map_err(|e| e.to_string())?; } else { manager.disable().map_err(|e| e.to_string())?; }
     Ok(())
 }
+#[tauri::command]
+fn emergency_stop(app: tauri::AppHandle) -> Result<(), String> {
+    database(&app)?.execute("INSERT INTO settings(key,value) VALUES('background','false') ON CONFLICT(key) DO UPDATE SET value='false'", []).map_err(|e| e.to_string())?;
+    app.autolaunch().disable().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![diagnostics, recent_hook_events, list_accounts, create_account, delete_account, set_background, set_startup])
+        .invoke_handler(tauri::generate_handler![diagnostics, recent_hook_events, list_accounts, create_account, delete_account, set_background, set_startup, emergency_stop])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Open RCC", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Exit", true, None::<&str>)?;

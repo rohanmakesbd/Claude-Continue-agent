@@ -75,6 +75,11 @@ for (const [id, command] of [['background', 'set_background'], ['startup', 'set_
 }
 for (const button of [document.getElementById('refresh'), document.getElementById('refresh-diagnostics')]) button.addEventListener('click', refresh);
 document.getElementById('refresh-events').addEventListener('click', refreshEvents);
+document.getElementById('emergency-stop').addEventListener('click', async () => {
+  if (!confirm('Exit RCC now and disable its Windows startup registration? This does not stop Claude Code.')) return;
+  try { await invoke('emergency_stop'); }
+  catch (e) { error.textContent = `Emergency stop could not complete: ${String(e)}`; }
+});
 document.querySelectorAll('.nav').forEach(button => button.addEventListener('click', () => {
   document.querySelectorAll('.nav').forEach(item => item.classList.toggle('active', item === button));
   document.querySelectorAll('.page').forEach(page => page.hidden = page.id !== `page-${button.dataset.page}`);

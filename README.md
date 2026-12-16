@@ -2,7 +2,7 @@
 
 ## বর্তমান অবস্থা: অসম্পূর্ণ development build (0.1.0)
 
-এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয় এবং 1.0.0 নয়। বর্তমান server একটি self-hosted, single-password manual account/session tracker; তথ্য Claude থেকে আসে না। Desktop shell-এ local preferences, SQLite availability, startup option ও tray behavior রয়েছে; Claude adapter ও remote relay আসলে disconnected এবং Diagnostics সেটিই দেখায়। Claude Code hook পরিবর্তনটি opt-in **local metadata observer** মাত্র, dashboard-এ event পাঠায় না এবং permission approve/deny, question answer, বা session resume করে না। **ইন্টারনেটে উন্মুক্ত করবেন না; production ব্যবহারের জন্য প্রস্তুত নয়।** বিস্তারিত পরীক্ষিত/অনুপস্থিত বৈশিষ্ট্য [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)-এ।
+এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয় এবং 1.0.0 নয়। বর্তমান server একটি self-hosted, single-password manual account/session tracker; তথ্য Claude থেকে আসে না। Desktop shell-এ local preferences, SQLite account labels, locally observed hook-event timeline, startup option, tray behavior ও Emergency Stop আছে; Claude adapter ও remote relay বাস্তবে disconnected এবং Diagnostics সেটিই দেখায়। Claude Code hook পরিবর্তনটি opt-in **local metadata observer** মাত্র, dashboard-এ event পাঠায় না এবং permission approve/deny, question answer, বা session resume করে না। **ইন্টারনেটে উন্মুক্ত করবেন না; production ব্যবহারের জন্য প্রস্তুত নয়।** বিস্তারিত পরীক্ষিত/অনুপস্থিত বৈশিষ্ট্য [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)-এ।
 
 ### Windows EXE ডাউনলোড
 
