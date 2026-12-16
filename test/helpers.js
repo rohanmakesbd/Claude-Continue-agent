@@ -67,11 +67,25 @@ export async function createTestServer({ pushSender, listen = true } = {}) {
   return server;
 }
 
+// Best-effort shutdown with a per-step bound: a lingering socket or pool
+// connection must never wedge the whole test run (intermittent CI hangs).
+async function bounded(label, fn, timeoutMs = 5000) {
+  let timer;
+  try {
+    await Promise.race([
+      fn(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} close timed out after ${timeoutMs}ms`)), timeoutMs);
+      }),
+    ]);
+  } catch { /* ignore */ } finally { clearTimeout(timer); }
+}
+
 export async function closeTestServer(server) {
-  try { await server.autoContinue.stop(); } catch { /* ignore */ }
-  try { await server.relay.close(); } catch { /* ignore */ }
-  try { await server.app.close(); } catch { /* ignore */ }
-  try { await server.pool.end(); } catch { /* ignore */ }
+  await bounded('autoContinue', () => server.autoContinue.stop());
+  await bounded('relay', () => server.relay.close());
+  await bounded('app', () => server.app.close());
+  await bounded('pool', () => server.pool.end());
 }
 
 // Minimal cookie-jar HTTP client for tests.
