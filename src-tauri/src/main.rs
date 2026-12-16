@@ -12,12 +12,12 @@ fn database(app: &tauri::AppHandle) -> Result<Connection, String> {
     Ok(db)
 }
 #[derive(Serialize)]
-struct Diagnostics { version: String, startup_enabled: bool, background_enabled: bool, storage: String, integration: String }
+struct Diagnostics { version: String, startup_enabled: bool, background_enabled: bool, storage: String, integration: String, remote_relay: String }
 #[tauri::command]
 fn diagnostics(app: tauri::AppHandle) -> Result<Diagnostics, String> {
     let db = database(&app)?;
     let value: String = db.query_row("SELECT value FROM settings WHERE key='background'", [], |r| r.get(0)).unwrap_or_else(|_| "true".into());
-    Ok(Diagnostics { version: app.package_info().version.to_string(), startup_enabled: app.autolaunch().is_enabled().map_err(|e| e.to_string())?, background_enabled: value == "true", storage: "SQLite available".into(), integration: "Not connected: no Claude adapter or relay is running".into() })
+    Ok(Diagnostics { version: app.package_info().version.to_string(), startup_enabled: app.autolaunch().is_enabled().map_err(|e| e.to_string())?, background_enabled: value == "true", storage: "SQLite available".into(), integration: "Claude Adapter: Disconnected — no Claude Code event listener is configured".into(), remote_relay: "Remote Relay: Disconnected — no relay client is configured".into() })
 }
 #[tauri::command]
 fn set_background(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
@@ -38,11 +38,17 @@ fn main() {
             let show = MenuItem::with_id(app, "show", "Open RCC", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Exit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
-            let mut tray = TrayIconBuilder::new().menu(&menu).on_menu_event(|app, event| match event.id().as_ref() {
-                "show" => { if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); } },
-                "quit" => app.exit(0),
-                _ => ()
-            });
+            let mut tray = TrayIconBuilder::new().menu(&menu)
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, .. } = event {
+                        if let Some(window) = tray.app_handle().get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); }
+                    }
+                })
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => { if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); } },
+                    "quit" => app.exit(0),
+                    _ => ()
+                });
             if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
             tray.build(app)?;
             Ok(())

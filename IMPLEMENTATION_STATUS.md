@@ -1,0 +1,36 @@
+# RCC implementation status (verified in this checkout)
+
+This is a delivery checklist and an explicit boundary against overclaiming. Version remains **0.1.0**. No Windows build or real Claude account/environment was available in this workspace.
+
+## Implemented and tested here
+
+- [x] Existing Node/Fastify and PostgreSQL manual account/session tracker preserved.
+- [x] Origin checks, password login, rate limiting, HTTP security headers, database health endpoint remain in place.
+- [x] Tauri desktop UI has Dashboard, Diagnostics, Settings, and About navigation; status text distinguishes the disconnected Claude adapter and remote relay from local SQLite availability.
+- [x] Existing Tauri settings persistence, tray menu/open/exit flow, close-to-tray behavior, and per-user startup toggle remain in place. Tray click now opens the window.
+- [x] Claude Code hook manager installs/removes observer hooks idempotently, preserves unrelated settings, writes a backup, does not edit managed settings, and now offers read-only diagnostics.
+- [x] Hook observer recognizes the requested event names, validates account/session IDs, stores only selected metadata in a local JSONL log, caps the log at 2 MiB, and never emits a hook decision. It does not transmit events to the dashboard.
+- [x] Pure, fail-closed quota-notification policy recognizes `quota_auto_resume_fired`, `quota_auto_resume_stale`, and `quota_auto_resume_disabled`; a successful native resume is explicitly classified as “do not send duplicate Continue.” Recovery eligibility requires independently verified reset, retry permission, and exact session match. This policy is not wired to a remote controller and does not send prompts.
+- [x] Existing Android-oriented PWA shell, static asset service worker, and manual tracking dashboard remain. Installability has not been verified on a device.
+- [x] Node syntax checks and unit/integration-style isolated tests pass in this workspace (see final report).
+
+## Not implemented / not acceptance-tested
+
+- [ ] A continuously running local desktop agent, event forwarding, authenticated relay client, WebSocket server/relay, pairing, mobile authentication, device revocation, or account/session remote routing.
+- [ ] Server-side persistent user/device auth, refresh-token rotation, PostgreSQL production schema beyond the current manual tracker, event/question/permission APIs, audit system, push subscriptions or Web Push delivery.
+- [ ] Interactive Claude Code question/permission control, deferred-tool response, MCP elicitation reply, risk policy, approval audit, and safe remote answer delivery. Current hooks observe only and do not return decisions.
+- [ ] Auto-continue execution, reset verification, retries/cooldowns, real session resumption, Website recovery, or real quota event delivery to the UI. The quota helper is policy-only.
+- [ ] Official Agent SDK integration, Claude Code managed-session lifecycle, model/effort mutation, Website control, Desktop control, Chrome-to-agent communications, or Claude account authentication.
+- [ ] Full 18-section dashboard, task history, export/deletion workflows beyond existing account deletion, true usage monitoring, or complete Bengali localization.
+- [ ] Tauri signed updater, public update key, signed artifacts, update manifest, download/installation flow.
+- [ ] Successful Windows NSIS build, EXE artifact, GitHub Release, HTTPS deployment, real device PWA install, real push test, real Claude session test, or real Windows startup/tray verification.
+
+## Manual Claude Code hook check (observer only)
+
+1. Make a backup of the intended per-user `~/.claude/settings.json` and close Claude Code before editing.
+2. Use a real account UUID from the RCC dashboard. Run `node integration/claude-code/manage.js diagnose UUID` first; it makes no changes. It reports the detected CLI version and default managed-settings presence where possible.
+3. Read the diagnostic output. It will state that this is metadata observation only and does not answer questions, decide permissions, relay, or control sessions.
+4. Only after reviewing the target path and backup implications, install explicitly with `node integration/claude-code/manage.js install UUID --yes`; use `--settings PATH` for an explicitly chosen profile settings file. It does not modify `managed-settings.json`.
+5. Start a disposable Claude Code session and inspect `~/.rcc/claude-code-events.jsonl`. Confirm the account and session IDs. Do not interpret this local file as a connection to the RCC dashboard.
+6. Remove only RCC command hooks with `node integration/claude-code/manage.js remove UUID --yes [--settings PATH]`; verify unrelated settings remain.
+7. Never use this observer as a remote permission gate or a session-resume mechanism. No real Claude environment was available for testing during this implementation.

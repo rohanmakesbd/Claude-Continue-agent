@@ -1,8 +1,8 @@
 # ROHAN CLAUDE CONTROL CENTER (RCC)
 
-## বর্তমান অবস্থা: অসম্পূর্ণ ভিত্তি
+## বর্তমান অবস্থা: অসম্পূর্ণ development build (0.1.0)
 
-এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয়। বর্তমানে একটি স্ব-হোস্টেড, এক-ব্যবহারকারীর ম্যানুয়াল অ্যাকাউন্ট ও সেশন তালিকা আছে। অ্যাকাউন্টের নাম, প্ল্যাটফর্ম, সেশনের নাম, প্রকল্প ও অবস্থা নিজে লিখতে হয়। এই তথ্য Claude থেকে আসে না। কোনো Claude অ্যাকাউন্টে লগইন করা হয় না এবং কোনো নির্দেশ পাঠানো হয় না। **ইন্টারনেটে উন্মুক্ত করবেন না; উৎপাদন ব্যবহারের জন্য প্রস্তুত নয়।**
+এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয় এবং 1.0.0 নয়। বর্তমান server একটি self-hosted, single-password manual account/session tracker; তথ্য Claude থেকে আসে না। Desktop shell-এ local preferences, SQLite availability, startup option ও tray behavior রয়েছে; Claude adapter ও remote relay আসলে disconnected এবং Diagnostics সেটিই দেখায়। Claude Code hook পরিবর্তনটি opt-in **local metadata observer** মাত্র, dashboard-এ event পাঠায় না এবং permission approve/deny, question answer, বা session resume করে না। **ইন্টারনেটে উন্মুক্ত করবেন না; production ব্যবহারের জন্য প্রস্তুত নয়।** বিস্তারিত পরীক্ষিত/অনুপস্থিত বৈশিষ্ট্য [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md)-এ।
 
 ### Windows EXE ডাউনলোড
 
@@ -67,16 +67,19 @@ Unit tests cover security helper functions, not real Claude integrations or a ru
 Self-hosted HTTPS/Render deployment, encrypted credential storage, automated migrations, reliable recovery and notification delivery require further implementation and review before deployment. Free hosting that sleeps cannot guarantee continuous notifications. The current application never stores Claude cookies or credentials.
 
 
-### ঐচ্ছিক Claude Code hook (স্থানীয় পরীক্ষামূলক ব্যবহার)
+### ঐচ্ছিক Claude Code hook (স্থানীয় metadata observer)
 
-প্রথমে RCC-তে একটি Code account তৈরি করুন এবং সাইন ইন থাকা অবস্থায় `/api/state` থেকে তার UUID নিন। এই UUID সঠিক account-এর সঙ্গে মিলানো ব্যবহারকারীর দায়িত্ব; ভুল UUID দিলে event ভুলভাবে চিহ্নিত হবে। আলাদা Claude profile-এর জন্য উপযুক্ত settings file নির্দিষ্ট করুন। Node.js থাকতে হবে। settings file edit করার আগে Claude Code বন্ধ রাখুন; একই সময়ে অন্য কোনো প্রোগ্রাম settings পরিবর্তন করলে পরিবর্তন হারাতে পারে।
+এটি Claude Code-এর hook settings-এ explicitly opted-in observer। এটি `SessionStart`, `SessionEnd`, `Stop`, `StopFailure`, `Notification`, `PermissionRequest`, `Elicitation`, `PreToolUse`, এবং `PostToolUse` নামের event-এ metadata রাখার চেষ্টা করে; installed Claude Code version-এর বাস্তব সমর্থন আগে যাচাই করুন। এটি কোনো event dashboard-এ পাঠায় না, event payload থেকে command/prompt/permission details রাখে না, এবং কোনো hook decision stdout-এ দেয় না। তাই এটি permission control, প্রশ্নের উত্তর, relay বা session resume নয়। Native quota notification-এ `quota_auto_resume_fired` দেখলে helper সেটিকে “আরেকটি Continue পাঠাবেন না” হিসেবে শ্রেণিবদ্ধ করে; এটি কোনো prompt পাঠায় না বা reset যাচাই করে না।
+
+প্রথমে RCC-তে একটি Code account তৈরি করুন এবং সাইন ইন থাকা অবস্থায় `/api/state` থেকে তার UUID নিন। এই UUID সঠিক account-এর সঙ্গে মেলানো ব্যবহারকারীর দায়িত্ব; ভুল UUID দিলে event ভুলভাবে চিহ্নিত হবে। আলাদা Claude profile-এর জন্য উপযুক্ত settings file দিন। Node.js থাকতে হবে। settings file edit করার আগে Claude Code বন্ধ রাখুন; একই সময়ে অন্য কোনো প্রোগ্রাম settings পরিবর্তন করলে পরিবর্তন হারাতে পারে। প্রথমে read-only diagnostics চালান:
 
 ```sh
+node integration/claude-code/manage.js diagnose ACCOUNT_UUID
 node integration/claude-code/manage.js install ACCOUNT_UUID --yes
 node integration/claude-code/manage.js remove ACCOUNT_UUID --yes
 ```
 
-একটি আলাদা settings file-এর জন্য command-এর শেষে `--settings PATH` যোগ করুন। tool বর্তমান file-এর backup করে এবং নিজস্ব hook ছাড়া অন্য hook সংরক্ষণ করে; managed-settings.json পরিবর্তন করে না। পরিবর্তনের আগে backup যাচাই করুন। Node executable বা repository সরালে প্রথমে hook অপসারণ করুন। metadata `~/.rcc/claude-code-events.jsonl`-এ জমা হয় (Windows-এ user home)। ফাইলে account UUID, Claude session ID, event type ও সময় থাকে, প্রশ্ন/command/text থাকে না। ফাইল নিজে নিয়মিত মুছতে হবে; এটি PostgreSQL বা ফোনে পাঠানো হয় না। Permissions কেবল লক্ষ্য করা হয়, অনুমোদন বা অস্বীকার করা হয় না। সত্যিকারের Claude Code-এ পরীক্ষা করা হয়নি।
+আলাদা settings file-এর জন্য `--settings PATH` যোগ করুন। install আগে settings backup করে, duplicate কমায় এবং unrelated hook সংরক্ষণ করে; `managed-settings.json` পরিবর্তন করে না। organization-managed rules user settings-এর বাইরে প্রযোজ্য হতে পারে—কোনো policy অতিক্রম করতে এই tool ব্যবহার করবেন না। `diagnose` CLI version, settings file, RCC registration এবং default managed-settings উপস্থিতি জানায়; সব Claude Code version compatibility প্রমাণ করে না। Node executable বা repository সরালে প্রথমে hook অপসারণ করুন। metadata `~/.rcc/claude-code-events.jsonl`-এ থাকে (Windows-এ user home), সর্বোচ্চ 2 MiB রাখার চেষ্টা করে। এতে account/session ID, event/time, প্রযোজ্য ক্ষেত্রে project-এর basename, এবং allowlisted quota notification type থাকে; transcript path বা prompt/command/tool payload থাকে না। এটি server/PostgreSQL/ফোনে পাঠানো হয় না। Permissions কেবল লক্ষ্য করা হয়, অনুমোদন বা অস্বীকার করা হয় না। বাস্তব Claude Code-এ পরীক্ষা করা হয়নি।
 
 ### Chrome diagnostic extension
 

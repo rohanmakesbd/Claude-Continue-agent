@@ -15,8 +15,20 @@ test('remove retains unrelated hooks in shared group', () => {
 });
 test('command construction rejects shell injection', () => { assert.match(commandFor('C:\\Program Files\\node.exe','C:\\RCC\\receive.js',id), /node\.exe/); assert.throws(() => commandFor('/bin/node','/tmp/$(evil)',id)); assert.throws(() => commandFor('/bin/node','/tmp/a','bad')); });
 test('event metadata excludes sensitive content and validates routing', () => {
-  const event = sanitizeEvent({session_id:'session_1',hook_event_name:'PermissionRequest',tool_input:{secret:'private'},cwd:'/private'},id);
-  assert.equal(event.accountId,id); assert.equal(event.sessionId,'session_1'); assert.ok(!JSON.stringify(event).includes('private'));
+  const event = sanitizeEvent({session_id:'session_1',hook_event_name:'PermissionRequest',tool_input:{secret:'private'},cwd:'/private/project',transcript_path:'/private/transcript.jsonl'},id);
+  assert.equal(event.accountId,id); assert.equal(event.sessionId,'session_1'); assert.equal(event.projectName,'project');
+  assert.equal(event.transcriptAvailable,true); assert.ok(!JSON.stringify(event).includes('/private'));
+  assert.ok(!JSON.stringify(event).includes('secret'));
   assert.equal(sanitizeEvent({session_id:'../bad',hook_event_name:'Stop'},id),null);
   assert.equal(sanitizeEvent({session_id:'session',hook_event_name:'Other'},id),null);
+  assert.equal(sanitizeEvent({session_id:'session',hook_event_name:'Stop'},'bad'),null);
+});
+test('required hook events are registered and quota notices are classified without private message text', () => {
+  for (const name of ['SessionStart','SessionEnd','Stop','StopFailure','Notification','PermissionRequest','Elicitation','PreToolUse','PostToolUse']) assert.ok(EVENTS.includes(name));
+  for (const type of ['quota_auto_resume_fired','quota_auto_resume_stale','quota_auto_resume_disabled']) {
+    const event = sanitizeEvent({session_id:'session1',hook_event_name:'Notification',notification_type:type,message:'private user content'},id);
+    assert.equal(event.notificationType,type); assert.ok(event.action); assert.ok(!JSON.stringify(event).includes('private user content'));
+  }
+  const unknown = sanitizeEvent({session_id:'session1',hook_event_name:'Notification',notification_type:'unknown',message:'private'},id);
+  assert.equal(unknown.notificationType,undefined);
 });
