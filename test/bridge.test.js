@@ -77,7 +77,8 @@ test('hook bridge routes PermissionRequest to the phone and returns exact Claude
     assert.equal(parsed.hookSpecificOutput.decision.behavior, 'allow');
     assert.equal(parsed.hookSpecificOutput.decision.updatedPermissions.length, 1);
   } finally {
-    await agent.stop(); await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
+    await agent.stop(); try { await agent.store?.close?.(); } catch { /* ignore */ }
+    await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
   }
 });
 
@@ -105,7 +106,8 @@ test('hook bridge answers AskUserQuestion with updatedInput answers', async () =
     assert.deepEqual(parsed.hookSpecificOutput.decision.updatedInput.answers, { 'Which database?': 'Postgres' });
     assert.equal(parsed.hookSpecificOutput.decision.updatedInput.questions.length, 1);
   } finally {
-    await agent.stop(); await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
+    await agent.stop(); try { await agent.store?.close?.(); } catch { /* ignore */ }
+    await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
   }
 });
 
@@ -144,7 +146,8 @@ test('hook bridge handles Elicitation accept/decline and fail-open when offline'
     }, { port, env: { RCC_BRIDGE_TIMEOUT: '2' } });
     assert.equal(quick.stdout, '');
   } finally {
-    await agent.stop(); await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
+    await agent.stop(); try { await agent.store?.close?.(); } catch { /* ignore */ }
+    await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
   }
 });
 
@@ -161,7 +164,8 @@ test('hook bridge forwards metadata-only events without blocking and respects it
       return state.data.sessions.some(s => s.claudeSessionId === 'obs-session' && s.project === 'my-app');
     }, { label: 'hook session via local API' });
   } finally {
-    await agent.stop(); await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
+    await agent.stop(); try { await agent.store?.close?.(); } catch { /* ignore */ }
+    await closeTestServer(server); await rm(stateDir, { recursive: true, force: true });
   }
 });
 

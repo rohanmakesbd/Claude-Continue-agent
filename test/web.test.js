@@ -244,6 +244,7 @@ test('desktop local API serves the desktop UI with an injected token and rejects
 
   } finally {
     try { await agent?.stop(); } catch { /* ignore */ }
+    try { await agent?.store?.close?.(); } catch { /* ignore */ }
     await closeTestServer(server);
     await rm(stateDir, { recursive: true, force: true });
   }
