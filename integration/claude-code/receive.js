@@ -9,8 +9,12 @@ import { sanitizeEvent } from './hooks.js';
 
 const MAX_STDIN = 65536;
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
-try {
-  const accountId = process.argv[2];
+
+// Runs the observer once with stdin from the current process. Exported so the
+// bundled SEA agent can act as the hook entry point (`rcc-agent hook-observer`).
+export async function runObserverCli(argv = process.argv.slice(2)) {
+  try {
+    const accountId = argv[0];
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId || '')) process.exit(0);
   let input = ''; let oversized = false;
   for await (const chunk of process.stdin) {
@@ -38,4 +42,10 @@ try {
       }
     }
   }
-} catch { /* Observation failures must not affect Claude's decisions or output. */ }
+  } catch { /* Observation failures must not affect Claude's decisions or output. */ }
+}
+
+const isDirectRun = process.argv[1] && /receive\.js$/.test(process.argv[1]);
+if (isDirectRun) {
+  runObserverCli(process.argv.slice(2)).finally(() => { process.exitCode = 0; });
+}

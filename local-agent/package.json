@@ -1,0 +1,5 @@
+{
+  "name": "rcc-local-agent-entry",
+  "private": true,
+  "type": "module"
+}
