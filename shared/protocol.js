@@ -103,6 +103,33 @@ export function sanitizeQuestions(input) {
   return out;
 }
 
+// Normalises flat MCP elicitation form fields (from requested_schema) into a
+// bounded structure the mobile/desktop UI can render without arbitrary HTML.
+export function sanitizeFields(schema) {
+  const properties = schema && typeof schema === 'object' ? schema.properties : null;
+  if (!properties || typeof properties !== 'object') return [];
+  const required = new Set(Array.isArray(schema.required) ? schema.required.filter(v => typeof v === 'string') : []);
+  const fields = [];
+  for (const [name, raw] of Object.entries(properties).slice(0, 20)) {
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(name)) continue;
+    const def = raw && typeof raw === 'object' ? raw : {};
+    let type = 'string';
+    if (def.type === 'boolean') type = 'boolean';
+    else if (def.type === 'number' || def.type === 'integer') type = 'number';
+    else if (Array.isArray(def.enum)) type = 'enum';
+    const field = {
+      name,
+      title: typeof def.title === 'string' ? def.title.slice(0, 100) : name,
+      description: typeof def.description === 'string' ? def.description.slice(0, 300) : '',
+      type,
+      required: required.has(name)
+    };
+    if (type === 'enum') field.enumValues = def.enum.filter(v => typeof v === 'string' || typeof v === 'number').slice(0, 20).map(String);
+    fields.push(field);
+  }
+  return fields;
+}
+
 // Validates an incoming agent->server frame. Returns {ok:true, message} or
 // {ok:false, error}. Never throws on hostile input.
 export function validateAgentMessage(raw) {
@@ -111,10 +138,26 @@ export function validateAgentMessage(raw) {
     return { ok: false, error: 'Unknown message type' };
   }
   if (raw.type === 'question.request') {
-    const questions = sanitizeQuestions(raw.questions);
     if (!isSafeId(raw.requestId)) return { ok: false, error: 'requestId required' };
+    const kind = raw.kind === 'elicitation' ? 'elicitation' : 'question';
+    if (kind === 'elicitation') {
+      const fields = sanitizeFields(raw.requestedSchema || raw.schema || {});
+      const message = optionalString(raw.message, 1000) || '';
+      if (!fields.length && !message) return { ok: false, error: 'Elicitation message or fields required' };
+      return {
+        ok: true,
+        message: {
+          ...raw, kind, fields, message,
+          mode: raw.mode === 'url' ? 'url' : 'form',
+          url: optionalString(raw.url, 2000) || '',
+          mcpServerName: optionalString(raw.mcpServerName, 120) || '',
+          timeoutSeconds: clampInt(raw.timeoutSeconds, 15, 900, 300)
+        }
+      };
+    }
+    const questions = sanitizeQuestions(raw.questions);
     if (!questions.length) return { ok: false, error: 'questions required' };
-    return { ok: true, message: { ...raw, questions, timeoutSeconds: clampInt(raw.timeoutSeconds, 15, 900, 300) } };
+    return { ok: true, message: { ...raw, kind: 'question', questions, timeoutSeconds: clampInt(raw.timeoutSeconds, 15, 900, 300) } };
   }
   if (raw.type === 'permission.request') {
     if (!isSafeId(raw.requestId)) return { ok: false, error: 'requestId required' };
@@ -157,15 +200,17 @@ export function validateQuestionDecision(raw) {
   if (!isSafeId(raw.requestId)) return { ok: false, error: 'requestId required' };
   const answers = {};
   if (raw.answers && typeof raw.answers === 'object' && !Array.isArray(raw.answers)) {
-    for (const [key, value] of Object.entries(raw.answers).slice(0, 12)) {
+    for (const [key, value] of Object.entries(raw.answers).slice(0, 20)) {
       if (typeof key !== 'string' || key.length > 1000) continue;
       if (typeof value === 'string') answers[key] = value.slice(0, 1000);
+      else if (typeof value === 'number' || typeof value === 'boolean') answers[key] = value;
       else if (Array.isArray(value)) answers[key] = value.filter(v => typeof v === 'string').slice(0, 12).map(v => v.slice(0, 200));
     }
   }
   const response = optionalString(raw.response, 2000);
-  if (!Object.keys(answers).length && !response) return { ok: false, error: 'An answer is required' };
-  return { ok: true, decision: { requestId: raw.requestId, answers, response: response || undefined } };
+  const action = ['accept', 'decline', 'cancel'].includes(raw.action) ? raw.action : undefined;
+  if (!Object.keys(answers).length && !response && !action) return { ok: false, error: 'An answer is required' };
+  return { ok: true, decision: { requestId: raw.requestId, answers, response: response || undefined, action } };
 }
 
 // Builds the AskUserQuestion updatedInput object expected by the Agent SDK.

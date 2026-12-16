@@ -96,7 +96,7 @@ export function buildApp({ config, pool, pushService, controlPlane, logger = tru
     return true;
   };
   const requireDeviceAction = (req, reply) => {
-    if (!['owner', 'device'].includes(req.authRole)) { reply.code(403).send({ error: 'A paired device or owner session is required' }); return false; }
+    if (!['owner', 'device', 'agent'].includes(req.authRole)) { reply.code(403).send({ error: 'A paired device or owner session is required' }); return false; }
     return true;
   };
   const actorOf = req => ({ role: req.authRole, deviceId: req.device?.id || null });
@@ -363,9 +363,9 @@ export function buildApp({ config, pool, pushService, controlPlane, logger = tru
   // ---- decisions & remote control -----------------------------------------
   app.post('/api/questions/:id/answer', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     if (!requireDeviceAction(req, reply)) return;
-    const validated = validateQuestionDecision({ requestId: 'placeholder', answers: req.body?.answers, response: req.body?.response });
+    const validated = validateQuestionDecision({ requestId: 'placeholder', answers: req.body?.answers, response: req.body?.response, action: req.body?.action });
     if (!validated.ok) return reply.code(400).send({ error: validated.error });
-    const result = await controlPlane.answerQuestion(req.params.id, { answers: validated.decision.answers, response: validated.decision.response }, actorOf(req));
+    const result = await controlPlane.answerQuestion(req.params.id, { answers: validated.decision.answers, response: validated.decision.response, action: validated.decision.action }, actorOf(req));
     if (!result.ok) return reply.code(result.status).send({ error: result.error });
     return { ok: true, question: result.question };
   });

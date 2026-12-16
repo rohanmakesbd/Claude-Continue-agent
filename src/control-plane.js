@@ -238,14 +238,18 @@ export class ControlPlane {
     const accountId = await this.resolveAccountId(message.accountId);
     const expiresAt = new Date(Date.now() + message.timeoutSeconds * 1000);
     const kind = message.kind === 'elicitation' ? 'elicitation' : 'question';
+    const content = kind === 'elicitation'
+      ? { kind: 'elicitation', message: message.message || '', fields: message.fields || [], mode: message.mode || 'form', url: message.url || '', mcpServerName: message.mcpServerName || '' }
+      : message.questions;
     const result = await this.pool.query(
       `INSERT INTO rcc_questions(id, request_id, device_id, account_id, claude_session_id, kind, tool_use_id, questions, status, requested_at, expires_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',now(),$9)
        ON CONFLICT(device_id, request_id) DO UPDATE SET questions=excluded.questions, status='pending', expires_at=excluded.expires_at
        RETURNING *`,
-      [randomUUID(), requestId, deviceId, accountId, String(message.claudeSessionId || '').slice(0, 200), kind, String(message.toolUseId || '').slice(0, 200), JSON.stringify(message.questions), expiresAt]
+      [randomUUID(), requestId, deviceId, accountId, String(message.claudeSessionId || '').slice(0, 200), kind, String(message.toolUseId || '').slice(0, 200), JSON.stringify(content), expiresAt]
     );
     const row = result.rows[0];
+    if (!row) return;
     if (this.relay?.sendToAgent(deviceId, { type: 'question.ack', requestId })) { /* ack is best effort */ }
     await this.pool.query('UPDATE rcc_claude_sessions SET status=$3, updated_at=now() WHERE device_id=$1 AND claude_session_id=$2', [deviceId, row.claude_session_id, 'waiting']).catch(() => {});
     this.broadcast({ type: 'question.pending', question: this.presentQuestion(row) });
@@ -253,6 +257,8 @@ export class ControlPlane {
   }
 
   presentQuestion(row) {
+    const content = jsonValue(row.questions, []);
+    const elicitation = row.kind === 'elicitation' && content && !Array.isArray(content) ? content : null;
     return {
       id: row.id,
       requestId: row.request_id,
@@ -260,7 +266,11 @@ export class ControlPlane {
       accountId: row.account_id,
       claudeSessionId: row.claude_session_id,
       kind: row.kind,
-      questions: jsonValue(row.questions, []),
+      questions: Array.isArray(content) ? content : (elicitation?.fields ? [] : []),
+      elicitation: elicitation ? {
+        message: elicitation.message || '', fields: elicitation.fields || [],
+        mode: elicitation.mode || 'form', url: elicitation.url || '', mcpServerName: elicitation.mcpServerName || ''
+      } : null,
       status: row.status,
       answers: jsonValue(row.answers, {}),
       response: row.response,
@@ -342,13 +352,17 @@ export class ControlPlane {
 
   async notifyPending(row, kind) {
     if (kind === 'question') {
-      const first = jsonValue(row.questions, [])[0];
+      const content = jsonValue(row.questions, []);
+      const first = Array.isArray(content) ? content[0] : null;
+      const body = row.kind === 'elicitation'
+        ? (content?.message || 'An MCP server requested input')
+        : (first?.question || 'Claude asked a question');
       await this.createNotification({
         deviceId: row.device_id,
         accountId: row.account_id,
         kind: 'question',
-        title: 'Claude needs your decision',
-        body: (first?.question || 'Claude asked a question').slice(0, 200),
+        title: row.kind === 'elicitation' ? 'Input requested' : 'Claude needs your decision',
+        body: String(body).slice(0, 200),
         data: { questionId: row.id, questionRequestId: row.request_id, url: '/#questions' }
       });
     } else {
@@ -467,7 +481,8 @@ export class ControlPlane {
       type: 'question.decision',
       requestId: row.request_id,
       answers: decision.answers || {},
-      response: decision.response || ''
+      response: decision.response || '',
+      action: decision.action || ''
     });
     if (!delivered) return { ok: false, status: 409, error: 'Agent connection dropped before delivery' };
     await this.pool.query('UPDATE rcc_claude_sessions SET status=$3, updated_at=now() WHERE device_id=$1 AND claude_session_id=$2', [row.device_id, row.claude_session_id, 'running']).catch(() => {});

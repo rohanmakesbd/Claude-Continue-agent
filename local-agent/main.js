@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { AgentStore, defaultStateDir } from './store.js';
 import { SessionController } from './session-controller.js';
 import { loadAgentSdk } from './sdk-adapter.js';
+import { LocalApiServer } from './local-api.js';
+import { diagnoseHooks, installHooksForAccount, removeHooksForAccount, defaultSettingsPath } from '../integration/claude-code/hooks-manager.js';
 import { isUuid, isSafeId } from '../shared/protocol.js';
 
 const VERSION = '0.5.0';
@@ -68,7 +70,11 @@ export class LocalAgent extends EventEmitter {
     logger = () => {},
     version = VERSION,
     confirm,
-    homedirPath = homedir()
+    homedirPath = homedir(),
+    localApi = true,
+    localApiPort = Number(process.env.RCC_BRIDGE_PORT) || 47631,
+    localToken = process.env.RCC_LOCAL_TOKEN || '',
+    hookSettingsPath = null
   }) {
     super();
     this.backendUrl = backendUrl.replace(/\/+$/, '');
@@ -95,6 +101,14 @@ export class LocalAgent extends EventEmitter {
     this.controller = null;
     this.stats = { eventsForwarded: 0, sessionsManaged: 0, questionsAnswered: 0, permissionsDecided: 0, reconnects: 0, lastError: '' };
     this.pendingDecisions = new Map();
+    this.bridgeRequests = new Map();
+    this.pendingResumePrompts = new Map(); // claudeSessionId -> prompt text (for hook sessions)
+    this.autoContinueSettings = null;
+    this.localApiEnabled = localApi;
+    this.localApiPort = localApiPort;
+    this.localToken = localToken;
+    this.localApi = null;
+    this.hookSettingsPath = hookSettingsPath;
   }
 
   // ---- persistence ------------------------------------------------------
@@ -187,8 +201,29 @@ export class LocalAgent extends EventEmitter {
     });
     this.#wireController();
     this.#startHookTail();
+    if (this.localApiEnabled) await this.startLocalApi();
     await this.connect();
     this.#startHeartbeat();
+  }
+
+  // Starts the loopback-only HTTP API used by the Claude Code bridge hook and
+  // the desktop UI. A port conflict is logged, not fatal: the agent still runs.
+  async startLocalApi() {
+    if (this.localApi) return this.localApi;
+    try {
+      const server = new LocalApiServer({ agent: this, port: this.localApiPort, token: this.localToken, logger: this.logger }).start();
+      this.localApi = await server;
+      this.logger(`Local API listening on 127.0.0.1:${this.localApi.port}`);
+    } catch (error) {
+      this.localApi = null;
+      this.logger(`Local API could not start (port ${this.localApiPort}): ${error.message}`);
+    }
+    return this.localApi;
+  }
+
+  async restartConnection() {
+    try { this.ws?.close(1000, 'Reconnecting'); } catch { /* ignore */ }
+    if (this.running) this.#scheduleReconnect();
   }
 
   async stop() {
@@ -200,7 +235,9 @@ export class LocalAgent extends EventEmitter {
     try { this.ws?.close(1000, 'Agent stopped'); } catch { /* ignore */ }
     this.ws = null;
     if (this.controller) await this.controller.stopAll().catch(() => {});
+    if (this.localApi) { await this.localApi.stop().catch(() => {}); this.localApi = null; }
     await this.store.close().catch(() => {});
+    this.storeOpened = false;
   }
 
   // ---- websocket --------------------------------------------------------
@@ -336,21 +373,48 @@ export class LocalAgent extends EventEmitter {
     switch (frame.type) {
       case 'agent.welcome':
         return;
-      case 'question.decision':
+      case 'question.decision': {
         if (this.controller?.resolveQuestion(frame.requestId, { answers: frame.answers || {}, response: frame.response })) {
           this.stats.questionsAnswered += 1;
           this.pendingDecisions.delete(frame.requestId);
+          return;
+        }
+        const bridgeRequest = this.bridgeRequests.get(frame.requestId);
+        if (bridgeRequest) {
+          let result;
+          if (bridgeRequest.hookEventName === 'Elicitation') {
+            const action = ['accept', 'decline', 'cancel'].includes(frame.action) ? frame.action : 'accept';
+            result = { ok: true, action, content: action === 'accept' ? (frame.answers || {}) : undefined };
+          } else {
+            result = { ok: true, action: 'answered', answers: frame.answers || {}, response: frame.response || '' };
+          }
+          this.localApi?.resolveBridge(frame.requestId, result);
+          this.stats.questionsAnswered += 1;
         }
         return;
-      case 'permission.decision':
+      }
+      case 'permission.decision': {
         if (this.controller?.resolvePermission(frame.requestId, { behavior: frame.behavior, scope: frame.scope, message: frame.message })) {
           this.stats.permissionsDecided += 1;
           this.pendingDecisions.delete(frame.requestId);
+          return;
+        }
+        if (this.bridgeRequests.has(frame.requestId)) {
+          const result = frame.behavior === 'allow'
+            ? { ok: true, action: 'allowed', updatedPermissions: frame.updatedPermissions }
+            : { ok: true, action: 'denied', message: frame.message || 'Denied from RCC' };
+          this.localApi?.resolveBridge(frame.requestId, result);
+          this.stats.permissionsDecided += 1;
         }
         return;
+      }
       case 'request.expired':
         if (this.controller?.resolveQuestion(frame.requestId, null)) { /* declined */ }
         if (this.controller?.resolvePermission(frame.requestId, null)) { /* declined */ }
+        if (this.bridgeRequests.has(frame.requestId)) {
+          this.localApi?.resolveBridge(frame.requestId, { action: 'timeout' });
+          this.bridgeRequests.delete(frame.requestId);
+        }
         return;
       case 'command':
         this.#handleCommand(frame).catch(error => {
@@ -370,6 +434,15 @@ export class LocalAgent extends EventEmitter {
   async #handleCommand(frame) {
     const { commandId, command, payload = {} } = frame;
     try {
+      const result = await this.handleCommandDirect(command, payload);
+      this.#sendCommandResult(commandId, true, result);
+    } catch (error) {
+      this.#sendCommandResult(commandId, false, undefined, String(error?.message || error).slice(0, 500));
+    }
+  }
+
+  async handleCommandDirect(command, payload = {}) {
+    {
       if (!this.controller) throw new Error('Session controller is not ready');
       let result;
       switch (command) {
@@ -413,6 +486,14 @@ export class LocalAgent extends EventEmitter {
           }
           const prompt = typeof payload.prompt === 'string' && payload.prompt.trim() ? payload.prompt : 'Continue';
           const existing = this.controller.list().find(item => item.claudeSessionId === claudeSessionId);
+          if (!existing) {
+            // External (hook-observed) Claude Code session: RCC cannot inject a
+            // new turn into the terminal. Stage the prompt so the bridge adds it
+            // as additionalContext on the next prompt for this exact session.
+            this.pendingResumePrompts.set(claudeSessionId, prompt);
+            result = { staged: true, claudeSessionId, reason: 'external session — prompt will be attached to the next UserPromptSubmit via the Claude Code bridge' };
+            break;
+          }
           const session = await this.controller.resume({
             sessionId: existing?.id,
             claudeSessionId,
@@ -467,10 +548,79 @@ export class LocalAgent extends EventEmitter {
         default:
           throw new Error(`Unknown command: ${command}`);
       }
-      this.#sendCommandResult(commandId, true, result);
-    } catch (error) {
-      this.#sendCommandResult(commandId, false, undefined, String(error?.message || error).slice(0, 500));
+      return result;
     }
+  }
+
+  // ---- local desktop UI helpers ------------------------------------------
+  async listAccounts() {
+    await this.#ensureStore();
+    const accounts = (await this.store.get('local_accounts')) || [];
+    return Array.isArray(accounts) ? accounts : [];
+  }
+
+  async createAccount({ name, platform = 'code', profile = '' } = {}) {
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    if (!cleanName || cleanName.length > 100 || /[\u0000-\u001f\u007f]/.test(cleanName)) throw new Error('Account name must be 1–100 printable characters');
+    if (!['code', 'website', 'desktop'].includes(platform)) throw new Error('Unsupported platform');
+    const cleanProfile = typeof profile === 'string' ? profile.trim().slice(0, 150) : '';
+    const accounts = await this.listAccounts();
+    const account = { id: randomUUID(), name: cleanName, platform, profile: cleanProfile, createdAt: new Date().toISOString() };
+    accounts.push(account);
+    await this.store.set('local_accounts', accounts);
+    return account;
+  }
+
+  async deleteAccount(id) {
+    const accounts = await this.listAccounts();
+    const next = accounts.filter(account => account.id !== id);
+    if (next.length === accounts.length) return false;
+    await this.store.set('local_accounts', next);
+    return true;
+  }
+
+  async hookDiagnose(accountId) {
+    if (!isUuid(accountId)) throw new Error('A valid account UUID is required');
+    return diagnoseHooks({ accountId, settingsPath: this.hookSettingsPath || defaultSettingsPath(), runCli: false });
+  }
+
+  async hookInstall({ accountId, mode = 'observe', settingsPath, bridge } = {}) {
+    if (!isUuid(accountId)) throw new Error('A valid account UUID is required');
+    return installHooksForAccount({ accountId, settingsPath: settingsPath || this.hookSettingsPath || defaultSettingsPath(), mode, bridge: Boolean(bridge) });
+  }
+
+  async hookRemove({ accountId, mode = 'all', settingsPath } = {}) {
+    if (!isUuid(accountId)) throw new Error('A valid account UUID is required');
+    return removeHooksForAccount({ accountId, settingsPath: settingsPath || this.hookSettingsPath || defaultSettingsPath(), mode });
+  }
+
+  async setAutoContinue(settings) {
+    this.autoContinueSettings = { ...(this.autoContinueSettings || {}), ...(settings || {}) };
+    await this.#ensureStore();
+    await this.store.set('auto_continue', this.autoContinueSettings);
+    return this.autoContinueSettings;
+  }
+
+  // Emergency stop: stop accepting new work, close Claude SDK sessions (which
+  // interrupts their agent loop), disconnect the relay, and leave the process.
+  async emergencyStop() {
+    this.stats.lastError = 'Emergency stop requested';
+    try { await this.controller?.stopAll(); } catch { /* ignore */ }
+    try { await this.stop(); } catch { /* ignore */ }
+    if (this.onEmergencyStop) this.onEmergencyStop();
+    else process.exit(0);
+  }
+
+  async #ensureStore() {
+    if (!this.storeOpened) await this.loadState();
+  }
+
+  // Returns and clears a staged resume prompt for an external session.
+  takeResumePrompt(claudeSessionId) {
+    if (!this.pendingResumePrompts.has(claudeSessionId)) return null;
+    const prompt = this.pendingResumePrompts.get(claudeSessionId);
+    this.pendingResumePrompts.delete(claudeSessionId);
+    return prompt;
   }
 
   #resolveSession(payload) {
