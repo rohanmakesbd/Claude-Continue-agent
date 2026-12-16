@@ -1,0 +1,5 @@
+{
+  "name": "rcc-shared",
+  "private": true,
+  "type": "module"
+}

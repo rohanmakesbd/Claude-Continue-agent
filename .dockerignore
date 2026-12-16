@@ -1,4 +1,13 @@
-.git
 node_modules
-.env
+.git
+.github
 src-tauri/target
+src-tauri/bin
+build
+test
+extension
+local-agent
+integration
+scripts
+*.log
+.env

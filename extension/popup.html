@@ -1,39 +1,33 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<link rel="stylesheet" href="popup.css">
-<title>RCC Website Adapter</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <link rel="stylesheet" href="popup.css">
+  <title>RCC website adapter</title>
 </head>
 <body>
-<header><h1>RCC <span>Website Adapter</span></h1><span id="badge" class="dot off" title="RCC connection"></span></header>
+  <h1>RCC Claude website adapter</h1>
+  <p class="muted">Best-effort observer for <strong>claude.ai</strong>. It only reads visible page text to guess the page state (possible usage limit, question screen, working, idle). It never reads cookies, tokens or conversation content, and never enters data into Claude.</p>
 
-<section id="pair-view">
-  <p class="lead">Pair করলে claude.ai-এর দৃশ্যমান Status RCC-তে যাবে এবং Pending Question/Permission Badge পাবেন।</p>
-  <label>RCC URL <input id="url" placeholder="http://localhost:3000" value="http://localhost:3000"></label>
-  <label>Pairing Code <input id="code" placeholder="RCC-XXXX-XXXX"></label>
-  <label>Label <input id="name" value="My Browser"></label>
-  <button id="pair">Pair করুন</button>
-  <p id="pair-err" class="err" hidden></p>
-</section>
+  <label>RCC backend URL
+    <input id="backend-url" type="url" maxlength="300" placeholder="https://rcc.example.com" autocomplete="off">
+  </label>
+  <label>RCC account UUID
+    <input id="account-id" maxlength="36" placeholder="UUID from the RCC Accounts page" autocomplete="off">
+  </label>
+  <label>Extension secret
+    <input id="extension-secret" type="password" maxlength="64" placeholder="Generated in Integrations → Chrome extension" autocomplete="off">
+  </label>
+  <label class="check"><input id="monitoring" type="checkbox" checked> Monitor active claude.ai tab in the background (once per minute)</label>
+  <button id="save">Save settings</button>
+  <p id="status" role="status">Loading…</p>
 
-<section id="main-view" hidden>
-  <div class="stat"><b id="st-agent">—</b><span>Local Agent</span></div>
-  <div class="stat"><b id="st-pending">0</b><span>Pending decisions</span></div>
-  <div class="stat"><b id="st-sync">—</b><span>Last sync</span></div>
+  <hr>
+  <button id="observe" class="secondary">Classify active claude.ai tab now</button>
+  <p id="result" role="status">Not inspected yet</p>
+  <small class="muted">Heuristics can be wrong. Observations are only sent when a backend URL, account UUID and extension secret are configured. The adapter cannot answer questions, approve permissions, or send messages on the website.</small>
 
-  <label>Account link (ঐচ্ছিক — Website Account) <select id="acc"><option value="">— none —</option></select></label>
-
-  <button id="inspect">🔍 Active Claude page পরীক্ষা</button>
-  <pre id="result">Not inspected yet</pre>
-
-  <div class="rowbtns">
-    <button id="sync" class="ghost">Sync now</button>
-    <button id="unpair" class="danger">Unpair</button>
-  </div>
-  <p class="fine">Detection best-effort: UI পরিবর্তনের ওপর নির্ভর করে। কোনো credential পাঠানো হয় না, কোনো কাজ Execute হয় না।</p>
-</section>
-<script type="module" src="popup.js"></script>
+  <script src="popup.js" type="module"></script>
 </body>
 </html>

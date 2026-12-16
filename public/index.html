@@ -1,144 +1,131 @@
 <!doctype html>
-<html lang="bn">
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#080d18">
-<title>RCC Mobile</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070c16">
+  <meta name="description" content="ROHAN CLAUDE CONTROL CENTER — remote control plane for Claude Code sessions">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <title>ROHAN CLAUDE CONTROL CENTER</title>
 </head>
 <body>
-<header>
-  <div class="brand"><div class="logo">R</div><div><strong>RCC</strong><small>CLAUDE CONTROL CENTER</small></div></div>
-  <div class="topright">
-    <span id="conn" class="pill off" title="Connection">●</span>
-    <button id="btn-bell" class="iconbtn">🔔<span id="bell-badge" class="badge" hidden>0</span></button>
+  <!-- Login / pairing screen -->
+  <div id="auth-view" class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <span class="mark">R</span>
+        <div><strong>ROHAN</strong><small>CLAUDE CONTROL CENTER</small></div>
+      </div>
+      <div class="card">
+        <div id="auth-login">
+          <span class="eyebrow">Secure workspace</span>
+          <h1>Sign in</h1>
+          <p>Enter the owner password for this RCC backend. Session lasts 8 hours and is stored hashed on the server.</p>
+          <form id="login-form" class="stack">
+            <label class="field">Owner password
+              <input id="login-password" type="password" autocomplete="current-password" required minlength="8">
+            </label>
+            <button type="submit" id="login-submit">Sign in</button>
+          </form>
+        </div>
+        <div id="auth-pair" hidden>
+          <span class="eyebrow">Device pairing</span>
+          <h1>Pair this device</h1>
+          <p>This browser already has an owner session. Pair it as a phone/browser device using the one-time code shown on your trusted device.</p>
+          <form id="pair-form" class="stack">
+            <label class="field">Pairing code
+              <input id="pair-code" type="text" placeholder="ABCD-EFGH" maxlength="12" autocomplete="off" required>
+            </label>
+            <label class="field">Device name
+              <input id="pair-name" type="text" maxlength="100" placeholder="My Android phone" required>
+            </label>
+            <label class="field">Device type
+              <select id="pair-kind">
+                <option value="mobile">Mobile</option>
+                <option value="browser">Browser</option>
+                <option value="desktop">Desktop agent</option>
+              </select>
+            </label>
+            <button type="submit" id="pair-submit">Pair this device</button>
+          </form>
+        </div>
+        <div id="auth-device-pending" hidden>
+          <span class="eyebrow">Paired device</span>
+          <h1>Device access expired</h1>
+          <p>This paired device needs to refresh its short-lived access token. If refresh fails, pair it again from the owner dashboard.</p>
+          <button id="refresh-device-btn">Retry</button>
+        </div>
+        <p id="auth-error" class="notice danger" hidden role="alert" style="margin-top:14px"></p>
+        <p class="small" style="margin-top:14px">
+          <a href="/">Reload</a> · <span id="auth-role-hint">Owner sign-in enables every control. Paired devices can answer questions and approve actions from your phone.</span>
+        </p>
+      </div>
+    </div>
   </div>
-</header>
 
-<!-- ============ AUTH: pair or owner login ============ -->
-<main id="view-auth" hidden>
-  <div class="panel authpanel">
-    <div class="eyebrow">MOBILE DEVICE</div>
-    <h1>ডিভাইস Pair করুন</h1>
-    <p>Desktop RCC অ্যাপের <b>Devices → New Pairing Code</b> থেকে কোড নিয়ে এখানে দিন।</p>
-    <label>Pairing Code
-      <input id="in-code" placeholder="RCC-XXXX-XXXX" autocapitalize="characters" autocomplete="one-time-code">
-    </label>
-    <label>ডিভাইসের নাম
-      <input id="in-devname" placeholder="My Phone">
-    </label>
-    <button id="btn-pair" class="primary">Pair করুন</button>
-    <p id="auth-error" class="error" hidden></p>
-    <details><summary>Owner হিসেবে Login (ব্রাউজার)</summary>
-      <label>Password <input id="in-pass" type="password" autocomplete="current-password"></label>
-      <button id="btn-login" class="ghost">Login</button>
-    </details>
-    <p class="fine">Pairing code ৫ মিনিট অপেক্ষা করে এবং একবার ব্যবহারযোগ্য। এই ডিভাইস থেকে সরাসরি Claude Session নিয়ন্ত্রণ করা যাবে।</p>
+  <!-- Main application -->
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <div class="brand">
+        <span class="mark">R</span>
+        <div><strong>ROHAN</strong><small>CLAUDE CONTROL CENTER</small></div>
+      </div>
+      <nav class="nav-group">
+        <span class="nav-label">Overview</span>
+        <button class="nav active" data-nav="dashboard"><span class="ico">◫</span>Dashboard</button>
+        <button class="nav" data-nav="agents"><span class="ico">◉</span>Agents</button>
+        <button class="nav" data-nav="accounts"><span class="ico">◈</span>Accounts</button>
+        <button class="nav" data-nav="sessions"><span class="ico">▤</span>Sessions</button>
+        <button class="nav" data-nav="usage"><span class="ico">◔</span>Usage Monitor</button>
+      </nav>
+      <nav class="nav-group">
+        <span class="nav-label">Decisions</span>
+        <button class="nav" data-nav="questions"><span class="ico">?</span>Questions<span class="count" id="nav-questions-count" hidden></span></button>
+        <button class="nav" data-nav="permissions"><span class="ico">✓</span>Permissions<span class="count" id="nav-permissions-count" hidden></span></button>
+        <button class="nav" data-nav="auto-continue"><span class="ico">↻</span>Auto Continue</button>
+        <button class="nav" data-nav="notifications"><span class="ico">◍</span>Notifications</button>
+      </nav>
+      <nav class="nav-group">
+        <span class="nav-label">Control</span>
+        <button class="nav" data-nav="model-effort"><span class="ico">⚙</span>Model &amp; Effort</button>
+        <button class="nav" data-nav="devices"><span class="ico">⌂</span>Devices &amp; Pairing</button>
+        <button class="nav" data-nav="integrations"><span class="ico">⇄</span>Integrations</button>
+        <button class="nav" data-nav="history"><span class="ico">≡</span>History</button>
+        <button class="nav" data-nav="security"><span class="ico">⛨</span>Security</button>
+        <button class="nav" data-nav="settings"><span class="ico">✧</span>Settings</button>
+      </nav>
+      <div class="sidebar-foot">
+        <span id="conn-dot" class="dot"></span><span id="conn-label">Connecting…</span><br>
+        <span id="role-label">Role: —</span> · <span id="version-label">v1.0.0</span>
+      </div>
+    </aside>
+    <div id="sidebar-scrim" class="sidebar-scrim" hidden></div>
+
+    <main>
+      <div class="topbar">
+        <div class="row" style="gap:12px">
+          <button id="hamburger" class="ghost icon hamburger" aria-label="Menu">☰</button>
+          <div>
+            <span class="eyebrow" id="page-eyebrow">OVERVIEW</span>
+            <h1 id="page-title">Dashboard</h1>
+            <p id="page-subtitle">Everything happening across your Claude accounts.</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="role-badge" class="badge info">owner</span>
+          <button id="refresh-btn" class="ghost small">↻ Refresh</button>
+          <button id="logout-btn" class="ghost small">Sign out</button>
+        </div>
+      </div>
+      <div id="page"></div>
+    </main>
   </div>
-</main>
 
-<!-- ============ APP ============ -->
-<main id="view-app" hidden>
-  <section id="screen-home" class="screen">
-    <div class="eyebrow">DASHBOARD</div>
-    <h1>সকল Account ও Session</h1>
-    <div id="home-cards" class="cards"></div>
-    <h2>Active Sessions</h2>
-    <div id="home-sessions" class="list"></div>
-    <div id="home-agent" class="notice"></div>
-  </section>
-
-  <section id="screen-questions" class="screen" hidden>
-    <div class="eyebrow">QUESTIONS</div>
-    <h1>Claude-এর প্রশ্ন</h1>
-    <div id="q-pending" class="list"></div>
-    <h2>সম্পন্ন</h2>
-    <div id="q-done" class="list muted-list"></div>
-  </section>
-
-  <section id="screen-permissions" class="screen" hidden>
-    <div class="eyebrow">PERMISSIONS</div>
-    <h1>অনুমতি চাওয়া হয়েছে</h1>
-    <div id="p-pending" class="list"></div>
-    <h2>সিদ্ধান্তের ইতিহাস</h2>
-    <div id="p-done" class="list muted-list"></div>
-    <p class="fine">Low-risk নির্দিষ্ট Rule ছাড়া Medium/High সবসময় তোমার সিদ্ধান্ত চাবে। কোনো Universal Allow-All নেই।</p>
-  </section>
-
-  <section id="screen-auto" class="screen" hidden>
-    <div class="eyebrow">AUTO CONTINUE</div>
-    <h1>Resume ইতিহাস</h1>
-    <div id="auto-list" class="list"></div>
-    <div class="panel">
-      <h2>কীভাবে কাজ করে</h2>
-      <p>Limit শেষ হলে RCC আসল Reset যাচাই করে (প্রকৃত Probe), তারপর একই Session-এ Resume পাঠায়। একই Continue দুবার যায় না — Idempotency Key দিয়ে বাধাধরা। Anthropic-এর নিজস্ব Auto-Resume চললে RCC বিরত থাকে।</p>
-    </div>
-  </section>
-
-  <section id="screen-notif" class="screen" hidden>
-    <div class="eyebrow">NOTIFICATIONS</div>
-    <h1>সকল Notification</h1>
-    <div id="notif-list" class="list"></div>
-  </section>
-
-  <section id="screen-model" class="screen" hidden>
-    <div class="eyebrow">MODEL &amp; EFFORT</div>
-    <h1>Model ও Reasoning Effort</h1>
-    <div id="model-list" class="list"></div>
-  </section>
-
-  <section id="screen-history" class="screen" hidden>
-    <div class="eyebrow">HISTORY</div>
-    <h1>কাজের ইতিহাস</h1>
-    <div id="hist-list" class="list"></div>
-  </section>
-
-  <section id="screen-devices" class="screen" hidden>
-    <div class="eyebrow">DEVICES</div>
-    <h1>যুক্ত ডিভাইস</h1>
-    <div id="dev-list" class="list"></div>
-    <button id="btn-newcode" class="ghost full">+ নতুন Pairing Code (Desktop যোগ করতে)</button>
-    <div id="newcode-box" class="panel" hidden></div>
-  </section>
-
-  <section id="screen-settings" class="screen" hidden>
-    <div class="eyebrow">SETTINGS</div>
-    <h1>সেটিংস</h1>
-    <div class="panel">
-      <h2>Push Notification</h2>
-      <p id="push-state" class="fine">অবস্থা যাচাই হচ্ছে…</p>
-      <button id="btn-push" class="primary">ফোনে Push চালু করুন</button>
-    </div>
-    <div class="panel">
-      <h2>এই ডিভাইস</h2>
-      <p id="dev-info" class="fine"></p>
-      <button id="btn-heartbeat" class="ghost">Heartbeat পাঠান</button>
-      <button id="btn-unpair" class="danger">এই ডিভাইস Unpair</button>
-    </div>
-    <div class="panel">
-      <h2>RCC সম্পর্কে</h2>
-      <p class="fine">Rohan Claude Control Center · Contract v<span id="ver">1.0.0</span><br>
-      Local Agent + Claude Session Controller + Secure Relay + Mobile Decision System</p>
-    </div>
-  </section>
-</main>
-
-<nav id="tabbar" hidden>
-  <button data-tab="home" class="active">🏠<span>Home</span></button>
-  <button data-tab="questions">❓<span>Questions</span><em id="tab-q" class="badge" hidden></em></button>
-  <button data-tab="permissions">🔐<span>Permissions</span><em id="tab-p" class="badge" hidden></em></button>
-  <button data-tab="auto">🔁<span>Auto</span></button>
-  <button data-tab="notif">🔔<span>Notif</span></button>
-  <button data-tab="model">🧠<span>Model</span></button>
-  <button data-tab="history">📜<span>History</span></button>
-  <button data-tab="devices">📱<span>Devices</span></button>
-  <button data-tab="settings">⚙️<span>Settings</span></button>
-</nav>
-
-<script type="module" src="/app.js"></script>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <script src="/app.js" defer></script>
 </body>
 </html>

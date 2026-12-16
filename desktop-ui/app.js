@@ -1,424 +1,419 @@
-// RCC Desktop dashboard — full 18-screen navigation (Master Plan §6).
-// Served same-origin from the backend at /desktop/ (owner cookie auth).
-// Local Agent control goes through http://127.0.0.1:<port> (localhost only).
+'use strict';
+// RCC Desktop UI — static front-end served by LocalApiServer (http://127.0.0.1:47631/)
+// or embedded in the Tauri shell. Uses the injectable fetchImpl from LocalApiServer:
+// it injects the loopback token into every same-origin API call via a page-level
+// fetch shim installed by the shell (window.__RCC_LOCAL_TOKEN__) or falls back to
+// a token prompt. The server requires `x-rcc-local-token` when a token is set.
+(() => {
+  const state = { status: null, accounts: [], page: 'dashboard', pending: [], token: (document.querySelector('meta[name="rcc-local-token"]')?.content) || window.__RCC_LOCAL_TOKEN__ || localStorage.getItem('rcc_local_token') || '', drafts: {}, hookDiag: {}, hookResult: {} };
 
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
-const AGENT_BASE = () => `http://127.0.0.1:${localStorage.getItem('rcc_agent_port') || 39217}`;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-async function api(path, { method = 'GET', body } = {}) {
-  const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
-  const j = await res.json().catch(() => ({}));
-  if (res.status === 401 && !path.startsWith('/api/login')) { showLogin(); throw new Error('auth'); }
-  return { status: res.status, j, ok: res.ok };
-}
-async function agentApi(path, { method = 'GET', body } = {}) {
-  const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
-  const token = localStorage.getItem('rcc_local_token');
-  if (token) headers['X-RCC-Token'] = token;
-  try {
-    const res = await fetch(AGENT_BASE() + path, { method, headers, body: body && JSON.stringify(body) });
-    return { ok: res.ok, j: await res.json().catch(() => ({})) };
-  } catch (e) {
-    return { ok: false, j: { error: 'Local Agent offline (' + e.message + ')' } };
-  }
-}
-
-// ---------- auth ----------
-function showLogin() { $('#login').hidden = false; $('#app').hidden = true; }
-function showApp() { $('#login').hidden = true; $('#app').hidden = false; go('dashboard'); }
-$('#do-login').onclick = async () => {
-  const r = await api('/api/login', { method: 'POST', body: { password: $('#pw').value } });
-  if (r.ok) { $('#login-err').hidden = true; showApp(); }
-  else { $('#login-err').textContent = r.j.error || 'ব্যর্থ'; $('#login-err').hidden = false; }
-};
-$('#pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#do-login').click(); });
-
-// ---------- navigation ----------
-function go(name) {
-  $$('.screen').forEach((s) => { s.hidden = s.id !== `s-${name}`; });
-  $$('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.s === name));
-  location.hash = `#/${name}`;
-  refresh(name);
-}
-$$('#nav button').forEach((b) => { b.onclick = () => go(b.dataset.s); });
-
-const cache = { accounts: [], sessions: [] };
-
-async function refresh(name) {
-  try {
-    if (name === 'dashboard') return dash();
-    if (name === 'accounts') return accounts();
-    if (name === 'sessions') return sessions();
-    if (name === 'agent') return agent();
-    if (name === 'auto') return auto();
-    if (name === 'questions') return questions();
-    if (name === 'permissions') return permissions();
-    if (name === 'devices') return devices();
-    if (name === 'notifications') return notifs();
-    if (name === 'model') return model();
-    if (name === 'usage') return usage();
-    if (name === 'integrations') return integ();
-    if (name === 'history') return history();
-    if (name === 'security') return security();
-    if (name === 'updates') return updates();
-    if (name === 'settings') return settings();
-    if (name === 'diagnostics') return diagnostics();
-  } catch (e) { if (e.message !== 'auth') console.error(e); }
-}
-
-async function loadState() {
-  const r = await api('/api/state');
-  if (r.ok) { cache.accounts = r.j.accounts; cache.sessions = r.j.sessions; cache.state = r.j; }
-  return cache.state;
-}
-const statusEmoji = { running: '🟢', waiting: '🟡', limited: '⏳', completed: '✅', failed: '❌', paused: '⏸️', unknown: '⚪' };
-function fillAccountSelects() {
-  const opts = cache.accounts.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
-  for (const id of ['sess-acc', 'ag-acc', 'auto-acc', 'rule-acc']) {
-    const el = document.getElementById(id);
-    if (el) el.innerHTML = opts;
-  }
-}
-
-// ---------- screens ----------
-async function dash() {
-  const s = await loadState();
-  $('#dash-cards').innerHTML = (s?.accounts || []).map((a) => {
-    const sess = s.sessions.filter((x) => x.accountId === a.id);
-    const active = sess.find((x) => ['running', 'waiting', 'limited'].includes(x.status));
-    return `<article class="card">
-      <div class="card-head"><strong>${esc(a.name)}</strong><span class="tag">${esc(a.platform)}</span></div>
-      <div class="rowline"><span>Usage</span><b>${esc(a.usageStatus || 'unknown')}</b></div>
-      <div class="rowline"><span>Connection</span><b>${s.agent?.online ? '🟢 Connected' : '🔴 Agent offline'}</b></div>
-      <div class="rowline"><span>Active</span><b>${active ? `${statusEmoji[active.status] || ''} ${esc(active.title || active.name)}` : '—'}</b></div>
-      <div class="rowline"><span>Sessions / Pending Q / P</span><b>${sess.length} / ${s.pendingQuestions} / ${s.pendingPermissions}</b></div>
-    </article>`;
-  }).join('') || '<div class="empty">কোনো Account নেই — Accounts থেকে যোগ করুন</div>';
-  $('#dash-activity').innerHTML = (s?.activity || []).slice(0, 8).map((x) =>
-    `<div class="row"><div><b>${esc(x.message)}</b><small>${new Date(x.created_at || x.createdAt).toLocaleString()}</small></div></div>`).join('') || '<div class="empty">নেই</div>';
-  setAgentPill(s?.agent);
-}
-function setAgentPill(a) {
-  const p = $('#agent-pill');
-  p.className = 'pill ' + (a?.online ? 'on' : 'off');
-  p.textContent = a?.online ? `Agent 🟢 ${a.connectedDeviceIds.length}` : 'Agent 🔴';
-}
-
-async function accounts() {
-  await loadState();
-  fillAccountSelects();
-  $('#acc-list').innerHTML = cache.accounts.map((a) => `
-    <div class="row"><div><b>${esc(a.name)}</b><small>${esc(a.platform)} · usage ${esc(a.usageStatus)} · ${a.model ? esc(a.model) + ' · ' + esc(a.effort || '') : 'default model'}</small></div>
-    <button class="danger acc-del" data-id="${esc(a.id)}">মুছুন</button></div>`).join('') || '<div class="empty">নেই</div>';
-  $$('.acc-del').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm('Account মুছবেন? এর সব Session/Question মুছে যাবে।')) return;
-      const r = await api(`/api/accounts/${b.dataset.id}`, { method: 'DELETE' });
-      if (!r.ok) alert(r.j.error || 'ব্যর্থ');
-      accounts();
-    };
-  });
-}
-$('#acc-add').onclick = async () => {
-  const r = await api('/api/accounts', { method: 'POST', body: { name: $('#acc-name').value, platform: $('#acc-platform').value } });
-  if (!r.ok) return alert(r.j.error || 'ব্যর্থ');
-  $('#acc-name').value = '';
-  accounts();
-};
-
-async function sessions() {
-  const s = await loadState();
-  fillAccountSelects();
-  $('#sess-list').innerHTML = s.sessions.map((x) => {
-    const acc = cache.accounts.find((a) => a.id === x.accountId);
-    return `<div class="row"><div><b>${statusEmoji[x.status] || ''} ${esc(x.title || x.name)}</b>
-      <small>${esc(acc?.name || '')} · ${esc(x.status)}${x.externalKey ? ' · ' + esc(x.externalKey) : ''}${x.waitingReason ? ' · ' + esc(x.waitingReason) : ''}</small></div>
-      <div class="mini">
-        ${x.externalKey ? `<button class="ghost cmd" data-c="pause" data-a="${esc(x.accountId)}" data-s="${esc(x.externalKey)}">Pause</button>` : ''}
-        ${x.externalKey ? `<button class="ghost cmd" data-c="stop" data-a="${esc(x.accountId)}" data-s="${esc(x.externalKey)}">Stop</button>` : ''}
-      </div></div>`;
-  }).join('') || '<div class="empty">কোনো Session নেই</div>';
-  $$('.cmd').forEach((b) => {
-    b.onclick = async () => {
-      const r = await api(`/api/sessions/${encodeURIComponent(b.dataset.s)}/command`, { method: 'POST', body: { command: b.dataset.c, accountId: b.dataset.a } });
-      if (!r.ok) alert(r.j.error || 'ব্যর্থ');
-      sessions();
-    };
-  });
-}
-$('#sess-add').onclick = async () => {
-  const r = await api('/api/sessions', {
-    method: 'POST',
-    body: { accountId: $('#sess-acc').value, name: $('#sess-name').value, project: $('#sess-project').value, status: $('#sess-status').value },
-  });
-  if (!r.ok) return alert(r.j.error || 'ব্যর্থ');
-  $('#sess-name').value = '';
-  sessions();
-};
-
-async function agent() {
-  const [st, hs] = await Promise.all([api('/api/agent/status'), agentApi('/status')]);
-  setAgentPill(st.j);
-  $('#agent-status').innerHTML = `
-    <h2>Relay-এ সংযুক্ত Desktop Agents</h2>
-    ${(st.j.desktopAgents || []).map((d) => `<div class="rowline"><span>${esc(d.name)}</span><b>${d.last_seen ? new Date(d.last_seen).toLocaleString() : 'never'}</b></div>`).join('') || '<p class="fine">কোনো agent সংযুক্ত নয় — <code>node local-agent/pair.js</code> চালান</p>'}
-    <h2>Local Agent (127.0.0.1)</h2>
-    ${hs.ok ? `
-      <div class="rowline"><span>Relay</span><b>${esc(hs.j.relay)}</b></div>
-      <div class="rowline"><span>Managed Sessions</span><b>${hs.j.sessions}</b></div>
-      <div class="rowline"><span>Offline queue</span><b>${hs.j.queue}</b></div>` : `<p class="error">${esc(hs.j.error)}</p>`}`;
-  fillAccountSelects();
-}
-$('#ag-start').onclick = async () => {
-  const btn = $('#ag-start');
-  btn.disabled = true;
-  const r = await agentApi('/session/start', {
-    method: 'POST',
-    body: { accountId: $('#ag-acc').value, title: $('#ag-title').value, prompt: $('#ag-prompt').value, cwd: $('#ag-cwd').value || undefined },
-  });
-  $('#ag-msg').textContent = r.ok ? `✅ Session শুরু: ${r.j.sessionId}` : `❌ ${r.j.error || 'ব্যর্থ'}`;
-  btn.disabled = false;
-  if (r.ok) { $('#ag-prompt').value = ''; agent(); }
-};
-$('#ag-stop-all').onclick = async () => {
-  if (!confirm('সব RCC-managed Session থামাবেন?')) return;
-  const r = await api('/api/agent/emergency-stop', { method: 'POST', body: {} });
-  alert(r.j.note || (r.ok ? 'পাঠানো হয়েছে' : 'ব্যর্থ'));
-  agent();
-};
-
-async function auto() {
-  const r = await api('/api/resume');
-  const label = { queued: '⏳ queued', verified: '✅ verified', resuming: '🔁 resuming', resumed: '🎉 resumed', skipped_native_resume: '🚫 native resume — skipped', failed: '❌ failed' };
-  $('#auto-list').innerHTML = (r.j.attempts || []).map((a) => `
-    <div class="row"><div><b>${label[a.status] || esc(a.status)}</b>
-      <small>${esc(a.sessionId)}<br>key: ${esc(a.idempotencyKey)}${a.detail?.reason ? ' · ' + esc(a.detail.reason) : ''}</small></div>
-    <small>${new Date(a.createdAt).toLocaleString()}</small></div>`).join('') || '<div class="empty">কোনো Resume attempt নেই</div>';
-  fillAccountSelects();
-}
-$('#auto-go').onclick = async () => {
-  const r = await api('/api/resume', { method: 'POST', body: { accountId: $('#auto-acc').value, sessionId: $('#auto-sess').value } });
-  alert(r.ok ? (r.j.duplicate ? 'এই চেষ্টা আগে থেকেই আছে (duplicate — দ্বিতীয় Continue যাবে না)' : `Queued: ${r.j.attempt?.status}`) : (r.j.error || 'ব্যর্থ'));
-  auto();
-};
-
-async function questions() {
-  const [p, d] = await Promise.all([api('/api/questions?status=pending'), api('/api/questions?status=answered')]);
-  $('#q-pending').innerHTML = (p.j.questions || []).map((q) => `
-    <div class="panel qcard" data-q="${esc(q.id)}">
-      <div class="card-head"><span class="tag warn">প্রশ্ন</span><small>${esc(q.sessionId)}</small></div>
-      <p class="qtext">${esc(q.question)}</p>
-      ${(q.options || []).map((o) => `<label class="opt"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q-${esc(q.id)}" value="${esc(o.label)}"><span>${esc(o.label)}</span></label>`).join('')}
-      <label>অথবা টাইপ করুন <input class="qfree" placeholder="নিজের উত্তর"></label>
-      <button class="primary qans">উত্তর পাঠান</button>
-    </div>`).join('') || '<div class="empty">কোনো pending প্রশ্ন নেই</div>';
-  $$('.qans').forEach((b) => {
-    b.onclick = async () => {
-      const card = b.closest('.qcard');
-      const selected = [...card.querySelectorAll('input:checked')].map((x) => x.value);
-      const freeText = card.querySelector('.qfree').value;
-      const r = await api(`/api/questions/${card.dataset.q}/answer`, { method: 'POST', body: { selectedOptions: selected, freeText } });
-      if (!r.ok) alert(r.j.error || 'ব্যর্থ');
-      questions();
-    };
-  });
-  $('#q-done').innerHTML = (d.j.questions || []).slice(0, 30).map((q) => `
-    <div class="row"><div><b>${esc(q.question.slice(0, 90))}</b><small>${esc(q.status)} · ${esc((q.answer?.selectedOptions || []).join(', ') || q.answer?.freeText || '')}</small></div></div>`).join('') || '<div class="empty">নেই</div>';
-}
-
-async function permissions() {
-  const [p, a, dn, rules] = await Promise.all([
-    api('/api/permissions?status=pending'), api('/api/permissions?status=allowed'),
-    api('/api/permissions?status=denied'), api(`/api/permission-rules?accountId=${$('#rule-acc').value || ''}`),
-  ]);
-  $('#p-pending').innerHTML = (p.j.permissions || []).map((x) => `
-    <div class="panel pcard" data-p="${esc(x.id)}">
-      <div class="card-head"><span class="tag ${x.risk === 'high' ? 'bad' : x.risk === 'medium' ? 'warn' : 'ok'}">${esc(x.risk)} risk</span><small>${esc(x.sessionId)}</small></div>
-      <p class="qtext"><b>${esc(x.toolName)}</b></p>
-      <pre class="code">${esc(JSON.stringify(x.toolInput || {}).slice(0, 500))}</pre>
-      <div class="btnrow">
-        <button class="ok dec" data-d="allow_once">Allow Once</button>
-        <button class="ghost dec" data-d="allow_session">Allow Session</button>
-        <button class="danger dec" data-d="deny">Deny</button>
-      </div>
-    </div>`).join('') || '<div class="empty">কোনো pending অনুমতি নেই</div>';
-  $$('.dec').forEach((b) => {
-    b.onclick = async () => {
-      const r = await api(`/api/permissions/${b.closest('.pcard').dataset.p}/decide`, { method: 'POST', body: { decision: b.dataset.d } });
-      if (!r.ok) alert(r.j.error || 'ব্যর্থ');
-      permissions();
-    };
-  });
-  const all = [...(a.j.permissions || []), ...(dn.j.permissions || [])];
-  $('#p-done').innerHTML = all.slice(0, 30).map((x) =>
-    `<div class="row"><div><b>${esc(x.toolName)}</b><small>${esc(x.status)} · ${esc(x.decision || '')} · ${esc(x.risk)}</small></div></div>`).join('') || '<div class="empty">নেই</div>';
-  $('#rule-list').innerHTML = (rules.j.rules || []).map((r) =>
-    `<div class="row"><div><b>${esc(r.toolPattern)}</b><small>${esc(r.risk)} → ${esc(r.decision)}</small></div>
-     <button class="danger rule-del" data-id="${esc(r.id)}">×</button></div>`).join('') || '';
-  $$('.rule-del').forEach((b) => {
-    b.onclick = async () => { await api(`/api/permission-rules/${b.dataset.id}`, { method: 'DELETE' }); permissions(); };
-  });
-}
-$('#rule-add').onclick = async () => {
-  const r = await api('/api/permission-rules', {
-    method: 'POST',
-    body: { accountId: $('#rule-acc').value, toolPattern: $('#rule-pattern').value, risk: $('#rule-risk').value, decision: $('#rule-dec').value },
-  });
-  $('#rule-msg').textContent = r.ok ? '✅ Rule যোগ হয়েছে' : (r.j.error || 'ব্যর্থ');
-  permissions();
-};
-
-async function devices() {
-  const r = await api('/api/devices');
-  $('#dev-list').innerHTML = (r.j.devices || []).map((d) => `
-    <div class="row"><div><b>${esc(d.name)}</b><small>${esc(d.type)} · ${d.revoked ? 'REVOKED' : 'active'} · last seen ${d.last_seen ? new Date(d.last_seen).toLocaleString() : '—'}</small></div>
-    ${d.revoked ? '' : `<button class="danger dev-rev" data-id="${esc(d.id)}">Revoke</button>`}</div>`).join('') || '<div class="empty">নেই</div>';
-  $$('.dev-rev').forEach((b) => {
-    b.onclick = async () => {
-      if (!confirm('Device revoke করবেন?')) return;
-      await api(`/api/devices/${b.dataset.id}`, { method: 'DELETE' });
-      devices();
-    };
-  });
-}
-$('#pair-go').onclick = async () => {
-  const r = await api('/api/pairing', { method: 'POST', body: { scope: $('#pair-scope').value, label: $('#pair-label').value } });
-  const out = $('#pair-out');
-  out.hidden = false;
-  out.textContent = r.ok ? `${r.j.code}   ·   ${r.j.pairUrl}` : (r.j.error || 'ব্যর্থ');
-};
-
-async function notifs() {
-  const r = await api('/api/notifications');
-  const icon = { question: '❓', permission: '🔐', limited: '⏳', completed: '✅', failed: '❌', info: 'ℹ️' };
-  $('#notif-list').innerHTML = (r.j.notifications || []).map((n) => `
-    <div class="row"><div><b>${icon[n.type] || ''} ${esc(n.title)}</b><small>${esc(n.body || '')}</small></div>
-    <small>${new Date(n.createdAt).toLocaleString()}</small></div>`).join('') || '<div class="empty">নেই</div>';
-}
-
-async function model() {
-  await loadState();
-  const models = ['default', 'claude-opus-4-1', 'claude-opus-4-0', 'claude-sonnet-4-5', 'claude-sonnet-4-0', 'claude-haiku-4-5'];
-  const efforts = ['low', 'medium', 'high', 'max'];
-  $('#model-list').innerHTML = cache.accounts.map((a) => `
-    <div class="panel" data-a="${esc(a.id)}">
-      <div class="card-head"><strong>${esc(a.name)}</strong><span class="tag">${esc(a.platform)}</span></div>
-      <label>Model <select class="msel">${models.map((m) => `<option ${a.model === m || (!a.model && m === 'default') ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-      <label>Effort <select class="esel">${efforts.map((e) => `<option ${a.effort === e ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
-      <label>Session (ঐচ্ছিক — নির্দিষ্ট session-এ এখনই প্রয়োগ) <input class="msess" placeholder="session id খালি রাখলে account default"></label>
-      <button class="primary msave">প্রয়োগ</button>
-    </div>`).join('') || '<div class="empty">নেই</div>';
-  $$('.msave').forEach((b) => {
-    b.onclick = async () => {
-      const p = b.closest('.panel');
-      const body = { model: p.querySelector('.msel').value, effort: p.querySelector('.esel').value };
-      const sess = p.querySelector('.msess').value.trim();
-      if (sess) body.sessionId = sess;
-      const r = await api(`/api/accounts/${p.dataset.a}/model-effort`, { method: 'PUT', body });
-      b.textContent = r.ok ? `✅ ${r.j.model} · ${r.j.effort}${r.j.routed ? ' (session-এ পাঠানো)' : ' (account default)'}` : `❌ ${r.j.error}`;
-      setTimeout(() => { b.textContent = 'প্রয়োগ'; }, 2500);
-    };
-  });
-}
-
-async function usage() {
-  const r = await api('/api/usage');
-  $('#usage-cards').innerHTML = (r.j.accounts || []).map((a) => `
-    <article class="card">
-      <div class="card-head"><strong>${esc(a.name)}</strong><span class="tag ${a.usageStatus === 'limited' ? 'bad' : a.usageStatus === 'available' ? 'ok' : 'warn'}">${esc(a.usageStatus)}</span></div>
-      <div class="rowline"><span>Checked</span><b>${a.checkedAt ? new Date(a.checkedAt).toLocaleString() : '—'}</b></div>
-      <div class="rowline"><span>Model</span><b>${esc(a.model || 'default')} · ${esc(a.effort || '—')}</b></div>
-    </article>`).join('') || '<div class="empty">নেই</div>';
-  $('#usage-events').innerHTML = (r.j.events || []).map((e) => `
-    <div class="row"><div><b>${esc(e.kind)}</b><small>${esc(e.sessionId || '')} ${new Date(e.createdAt).toLocaleString()}</small></div></div>`).join('') || '<div class="empty">কোনো event নেই</div>';
-}
-
-async function integ() {
-  const r = await api('/api/integrations');
-  const c = r.j.claudeCode || {};
-  $('#integ').innerHTML = `
-    <div class="row"><div><b>Claude Code (CLI/VS Code/Desktop Code Tab)</b>
-      <small>Hook observer: ${c.hooksInstalled ? '✅ installed' : '⚠️ not detected'} · events → ${esc(c.eventsFile || '')}<br>Managed Session: Agent SDK (canUseTool + AskUserQuestion) · ${esc(c.note || '')}</small></div></div>
-    <div class="row"><div><b>Claude Website</b><small>${esc(r.j.website?.extension || '')} Pair করলে status ও limit detection। সর্বজনীন Chat API নেই — Monitoring + সীমিত।</small></div></div>
-    <div class="row"><div><b>Claude Desktop</b><small>${esc(r.j.desktop?.shell || '')}</small></div></div>
-    <div class="row"><div><b>Anthropic Native Remote Control</b><small>সমর্থিত — PC + claude process চালু থাকতে হবে; RCC এর সঙ্গে সামঞ্জস্য রাখে (একই Session id)।</small></div></div>`;
-}
-
-async function history() {
-  const [h, ana] = await Promise.all([api('/api/history?limit=100'), api('/api/analytics')]);
-  const pack = (o) => Object.entries(o || {}).map(([k, v]) => `<div class="row"><div><b>${esc(k)}</b></div><b>${v}</b></div>`).join('');
-  $('#ana-cards').innerHTML = `
-    <article class="card"><div class="card-head"><strong>Questions</strong></div>${pack(ana.j.questions)}</article>
-    <article class="card"><div class="card-head"><strong>Permissions</strong></div>${pack(ana.j.permissions)}</article>
-    <article class="card"><div class="card-head"><strong>Resumes</strong></div>${pack(ana.j.resumes)}</article>
-    <article class="card"><div class="card-head"><strong>Sessions</strong></div>${pack(ana.j.sessions)}</article>`;
-  const rows = (h.j.audit || []).map((a) => ({
-    t: a.createdAt, text: `${a.action} · ${a.targetType || ''} ${a.targetId ? String(a.targetId).slice(0, 10) : ''}`, who: a.actorType,
-  })).sort((x, y) => new Date(y.t) - new Date(x.t)).slice(0, 60);
-  $('#hist-list').innerHTML = rows.map((r) =>
-    `<div class="row"><div><b>${esc(r.text)}</b><small>${esc(r.who)}</small></div><small>${r.t ? new Date(r.t).toLocaleString() : ''}</small></div>`).join('') || '<div class="empty">নেই</div>';
-}
-
-async function security() {
-  const h = await api('/api/history?limit=50');
-  $('#sec-audit').innerHTML = (h.j.audit || []).map((a) => `
-    <div class="row"><div><b>${esc(a.action)}</b><small>${esc(a.actorType)} ${esc(a.actorId || '')} · ${esc(a.detail?.note ? String(a.detail.note).slice(0, 120) : '')}</small></div>
-    <small>${new Date(a.createdAt).toLocaleString()}</small></div>`).join('') || '<div class="empty">নেই</div>';
-}
-
-async function updates() {
-  const h = await api('/health');
-  $('#upd-info').innerHTML = `
-    <h2>Current build</h2>
-    <div class="rowline"><span>Version</span><b>1.0.0-dev</b></div>
-    <div class="rowline"><span>Contract</span><b>${esc(h.j.contract || '1.0.0')}</b></div>
-    <div class="rowline"><span>Backend</span><b>${esc(h.j.db || '?')} · push ${h.j.push ? 'vapid ✅' : 'off'}</b></div>
-    <p class="fine">Signed auto-update: GitHub Actions <b>release.yml</b> stable ট্যাগে NSIS build + Tauri updater manifest (<code>latest.json</code>) তৈরি করে। Public key অ্যাপে, Private key শুধু GitHub Secrets-এ — Signature verification কখনো বন্ধ হয় না।</p>`;
-}
-
-function settings() {
-  $('#set-backend').innerHTML = `
-    <div class="rowline"><span>Origin</span><b>${esc(location.origin)}</b></div>
-    <div class="rowline"><span>Local agent port</span><b>${esc(AGENT_BASE())}</b></div>
-    <label>Agent port বদলান <input id="set-port" type="number" value="${esc(localStorage.getItem('rcc_agent_port') || '39217')}"></label>
-    <button id="set-port-save" class="ghost">Save</button>`;
-  $('#set-port-save').onclick = () => {
-    localStorage.setItem('rcc_agent_port', $('#set-port').value);
-    settings();
+  const $ = sel => document.querySelector(sel);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const when = iso => {
+    if (!iso) return '—';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return String(iso);
+    const diff = (Date.now() - date.getTime()) / 1000;
+    if (diff >= 0 && diff < 60) return `${Math.max(0, Math.round(diff))}s ago`;
+    if (diff >= 60 && diff < 3600) return `${Math.round(diff / 60)}m ago`;
+    return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
-}
-$('#set-logout').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); showLogin(); };
+  const badge = (text, tone = 'muted') => `<span class="badge ${tone}">${esc(text)}</span>`;
 
-async function diagnostics() {
-  try {
-    const h = await fetch('/health').then((r) => r.json());
-    $('#diag-health').textContent = JSON.stringify(h, null, 2);
-    const st = await api('/api/agent/status');
-    $('#diag-relay').textContent = JSON.stringify(st.j, null, 2);
-  } catch (e) { $('#diag-health').textContent = String(e); }
-  const a = await agentApi('/status');
-  $('#diag-agent').textContent = JSON.stringify(a.j, null, 2);
-}
-$('#diag-refresh').onclick = diagnostics;
-
-// ---------- boot ----------
-(async function boot() {
-  // Inside the Tauri shell there is no backend on this origin — move to the
-  // backend-hosted same-origin dashboard (owner cookie works there).
-  const inTauri = Boolean(window.__TAURI__) || location.protocol.startsWith('tauri');
-  if (inTauri) {
-    const backend = localStorage.getItem('rcc_backend_url') || 'http://127.0.0.1:3000';
-    location.replace(`${backend}/desktop/`);
-    return;
+  // ---------- local token handling ----------
+  // The LocalApiServer binds to loopback and requires a token on /api/* and /local/*.
+  // The Tauri shell injects __RCC_LOCAL_TOKEN__; in a plain browser we ask for it
+  // once (printed by the local agent at startup / stored in agent state).
+  function tokenPromptIfNeeded() {
+    if (state.token) return true;
+    const entered = prompt('RCC local API token (set by the desktop agent as RCC_LOCAL_TOKEN):');
+    if (!entered) return false;
+    state.token = entered.trim();
+    localStorage.setItem('rcc_local_token', state.token);
+    return true;
   }
-  try {
-    const h = await fetch('/health');
-    if (h.ok) { showApp(); return; }
-  } catch { /* fall through to login */ }
-  showLogin();
+
+  const tauriInvoke = window.__TAURI__?.core?.invoke || window.__TAURI_INTERNALS__?.invoke || null;
+  const inTauri = typeof tauriInvoke === 'function';
+
+  async function localApi(path, options = {}) {
+    const method = options.method || 'POST';
+    if (inTauri) {
+      // Inside the desktop shell: Rust injects the loopback token and talks to
+      // 127.0.0.1:<bridge port> so the webview needs no network scope.
+      let response;
+      try {
+        response = await tauriInvoke('local_request', { method, path, body: options.body !== undefined ? JSON.stringify(options.body) : null });
+      } catch (error) {
+        throw new Error(typeof error === 'string' ? error : (error?.message || 'Local agent is not running'));
+      }
+      const data = response?.body;
+      if (response?.status === 401) throw new Error('Local token rejected — restart the desktop app or check RCC_LOCAL_TOKEN.');
+      if (response?.status >= 400) throw new Error((data && data.error) || `Request failed (${response.status})`);
+      return data ?? {};
+    }
+    if (!tokenPromptIfNeeded()) throw new Error('Local token required');
+    const init = { method, headers: { 'Content-Type': 'application/json', 'x-rcc-local-token': state.token } };
+    if (options.body !== undefined) init.body = JSON.stringify(options.body);
+    const res = await fetch(path, init);
+    let data = null;
+    try { data = await res.json(); } catch { data = null; }
+    if (res.status === 401) { state.token = ''; localStorage.removeItem('rcc_local_token'); throw new Error('Local token rejected — ask the desktop agent for the current RCC_LOCAL_TOKEN.'); }
+    if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status})`);
+    return data ?? {};
+  }
+  async function getStatus() { return localApi('/api/local/status', { method: 'GET' }); }
+
+  function toast(message, tone = 'info', ms = 3400) {
+    const box = $('#toasts');
+    if (!box) return;
+    const node = document.createElement('div');
+    node.className = `toast ${tone === 'error' ? 'error' : tone === 'success' ? 'success' : ''}`;
+    node.textContent = message;
+    box.append(node);
+    setTimeout(() => node.remove(), ms);
+  }
+  function showError(error) {
+    const box = $('#error');
+    if (!error) { box.hidden = true; box.textContent = ''; return; }
+    box.hidden = false; box.textContent = String(error.message || error);
+  }
+  function openModal(html) {
+    $('#modal-root').innerHTML = `<div class="modal-backdrop" data-bg><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+    $('#modal-root').querySelector('[data-bg]').addEventListener('click', event => { if (event.target.hasAttribute('data-bg')) closeModal(); });
+  }
+  function closeModal() { $('#modal-root').innerHTML = ''; }
+
+  // ---------- data refresh ----------
+  async function refresh(silent = false) {
+    try {
+      const [status, accounts] = await Promise.all([getStatus(), localApi('/api/accounts', { method: 'GET' }).catch(() => ({ accounts: [] }))]);
+      state.status = status;
+      state.accounts = accounts.accounts || [];
+      showError(null);
+      render();
+      if (!silent) toast('Updated', 'info', 1100);
+    } catch (error) {
+      showError(error);
+      setConn(false, 'Local API offline');
+    }
+  }
+
+  function setConn(on, label) {
+    const dot = $('#conn-dot');
+    if (dot) dot.classList.toggle('on', on);
+    const text = $('#conn-label');
+    if (text) text.textContent = label || (on ? 'Connected to backend' : 'Backend offline');
+  }
+
+  // ---------- navigation ----------
+  const PAGES = {
+    dashboard: ['LOCAL WORKSPACE', 'Dashboard'],
+    pending: ['DECISIONS', 'Pending requests'],
+    accounts: ['LOCAL CONFIG', 'Accounts'],
+    hooks: ['CLAUDE CODE', 'Claude Code hooks'],
+    pairing: ['CONNECTION', 'Connection & pairing'],
+    settings: ['LOCAL CONFIG', 'Settings & emergency']
+  };
+  document.querySelectorAll('.nav').forEach(button => button.addEventListener('click', () => { state.page = button.dataset.page; render(); }));
+  $('#refresh').addEventListener('click', () => refresh(false));
+
+  function render() {
+    const s = state.status;
+    if (!s) return;
+    document.querySelectorAll('.nav').forEach(b => b.classList.toggle('active', b.dataset.page === state.page));
+    $('#page-eyebrow').textContent = PAGES[state.page][0];
+    $('#page-title').textContent = PAGES[state.page][1];
+    $('#version-label').textContent = `v${s.version || '1.0.0'}`;
+    const pendingCount = (s.pendingQuestions?.length || 0) + (s.pendingPermissions?.length || 0) + (s.pendingBridge || 0);
+    const counter = $('#pending-count');
+    counter.hidden = !pendingCount; counter.textContent = pendingCount;
+    setConn(s.connected, s.connected ? `Connected · ${s.backendUrl}` : `Backend offline · ${s.backendUrl || 'not set'}`);
+
+    const views = { dashboard: viewDashboard, pending: viewPending, accounts: viewAccounts, hooks: viewHooks, pairing: viewPairing, settings: viewSettings };
+    try { $('#page').innerHTML = (views[state.page] || viewDashboard)(s); }
+    catch (error) { $('#page').innerHTML = `<div class="notice danger">${esc(error.message)}</div>`; }
+  }
+
+  // ---------- views ----------
+  function banner(s) {
+    if (!s.paired) return `<div class="notice warn"><div><strong>This PC is not paired yet.</strong> Create a desktop pairing code in the web dashboard (Devices → Create pairing code → Desktop agent) and paste it in <button class="link" data-action="go" data-page="pairing">Connection &amp; pairing</button>.</div></div>`;
+    if (!s.connected) return `<div class="notice warn"><div><strong>Not connected to the RCC backend.</strong> The local agent keeps retrying and the Claude Code bridge stays fail-open while disconnected.</div></div>`;
+    if (!s.sdkAvailable) return `<div class="notice info"><div><strong>Claude Agent SDK not detected.</strong> Managed sessions need <span class="mono">@anthropic-ai/claude-agent-sdk</span> installed next to the agent; hook-bridge observation and phone approvals still work.</div></div>`;
+    return '';
+  }
+
+  function viewDashboard(s) {
+    let html = banner(s);
+    html += `<div class="grid cols-3">
+      <div class="card stat ${s.connected ? 'ok' : 'alert'}"><span class="label">Backend link</span><span class="value">${s.connected ? 'Online' : 'Offline'}</span><span class="sub">${esc(s.backendUrl || 'not configured')}</span></div>
+      <div class="card stat ${pendingCount(s) ? 'alert' : ''}"><span class="label">Pending decisions</span><span class="value">${pendingCount(s)}</span><span class="sub">${s.pendingBridge || 0} hook request(s) waiting</span></div>
+      <div class="card stat"><span class="label">Managed sessions</span><span class="value">${(s.sessions || []).length}</span><span class="sub">SDK ${s.sdkAvailable ? 'available' : 'not installed'} · store ${esc(s.store || '—')}</span></div>
+    </div>`;
+    html += `<div class="section-title"><h2>Agent</h2></div><div class="card"><dl class="kv">
+      <dt>Device name</dt><dd>${esc(s.name || 'RCC local agent')}</dd>
+      <dt>Paired device ID</dt><dd class="mono">${esc(s.deviceId || 'not paired')}</dd>
+      <dt>Account routing</dt><dd class="mono">${esc(s.accountId || 'none')}</dd>
+      <dt>Bridge port</dt><dd class="mono">127.0.0.1:${esc(s.bridgePort || '—')}</dd>
+      <dt>Hook log</dt><dd class="mono">${esc(s.hooksLog || '—')}</dd>
+      <dt>Stats</dt><dd>${esc(Object.entries(s.stats || {}).map(([k, v]) => `${k}: ${v}`).join(' · '))}</dd>
+    </dl></div>`;
+    if ((s.sessions || []).length) {
+      html += `<div class="section-title"><h2>Managed sessions</h2></div><div class="list">${s.sessions.map(session => `<div class="item">
+        <div class="item-head"><span class="item-title">${esc(session.title || session.cwd || 'Session')}</span>${badge(session.status || 'unknown', session.status === 'running' ? 'ok' : session.status === 'limited' ? 'danger' : session.status === 'waiting' ? 'warn' : 'muted')}</div>
+        <div class="item-meta">${esc(session.cwd || '')} · model ${esc(session.model || 'default')} · effort ${esc(session.effort || 'default')} · session ${esc(session.claudeSessionId || session.id || '')}</div>
+        <div class="item-actions">
+          <button class="small ghost" data-action="session-interrupt" data-id="${esc(session.id)}">Interrupt</button>
+          <button class="small ghost" data-action="session-prompt" data-id="${esc(session.id)}">Send prompt</button>
+          <button class="small danger ghost" data-action="session-stop" data-id="${esc(session.id)}">Stop</button>
+        </div></div>`).join('')}</div>`;
+    } else {
+      html += `<div class="section-title"><h2>Managed sessions</h2></div><div class="empty">No managed session running. Start one from the web dashboard (Sessions → Start a managed session) on an online desktop agent.</div>`;
+    }
+    return html;
+  }
+
+  const pendingCount = s => (s.pendingQuestions?.length || 0) + (s.pendingPermissions?.length || 0) + (s.pendingBridge || 0);
+
+  function viewPending(s) {
+    const questions = s.pendingQuestions || [];
+    const permissions = s.pendingPermissions || [];
+    const bridge = s.pendingBridge || 0;
+    let html = `<div class="notice info"><div>Requests coming from Claude Code (via the interactive hook bridge) and managed sessions appear here and on your phone. If you answer here first, the phone request is resolved automatically. If nobody answers before the timeout, Claude falls back to its own terminal prompt (fail-open).</div></div>`;
+    if (!questions.length && !permissions.length && !bridge) return html + `<div class="empty">No pending requests. This page refreshes every few seconds.</div>`;
+    if (questions.length) html += `<div class="section-title"><h2>Managed session questions (${questions.length})</h2></div><div class="list">${questions.map(q => `<div class="item pending"><div class="item-head"><span class="item-title">${esc(q.requestId)}</span>${badge('session', 'violet')}</div><div class="item-meta">Session ${esc(q.sessionId || '—')} · answer it on your phone or in the web dashboard.</div></div>`).join('')}</div>`;
+    if (permissions.length) html += `<div class="section-title"><h2>Managed session permissions (${permissions.length})</h2></div><div class="list">${permissions.map(p => `<div class="item pending"><div class="item-head"><span class="item-title">${esc(p.toolName || 'Tool')}</span>${badge('session', 'violet')}</div><div class="item-meta">Request ${esc(p.requestId)} · session ${esc(p.sessionId || '—')} · answer on your phone or in the web dashboard.</div></div>`).join('')}</div>`;
+    if (bridge) {
+      html += `<div class="section-title"><h2>Claude Code hook bridge (${bridge})</h2></div>`;
+      html += `<div class="card"><h3>Terminal requests waiting for a remote answer</h3><p class="small">Open the RCC web dashboard → Questions / Permissions to answer them (or answer on your phone). The local API does not expose bridge prompts inline because the tool input can contain sensitive data; the dashboard shows the sanitized summary.</p>
+        <div class="row"><button class="small ghost" data-action="open-dashboard">Open web dashboard</button></div></div>`;
+    }
+    return html;
+  }
+
+  function viewAccounts() {
+    let html = `<div class="notice info"><div>These are RCC account identifiers used to route Claude Code hook secrets and sessions. They are <strong>not</strong> Claude sign-ins — authenticate only inside the official Claude apps. Never enter a password, cookie or token here.</div></div>`;
+    html += `<div class="card"><h2>Add local account</h2><form id="account-form" class="inline-form" onsubmit="return false">
+      <input name="name" placeholder="Account name (e.g. Claude A — work)" maxlength="100" required>
+      <select name="platform"><option value="code">Claude Code</option><option value="website">Claude Website</option><option value="desktop">Claude Desktop</option></select>
+      <input name="profile" placeholder="Profile label (optional)" maxlength="150">
+      <button type="submit">Add</button></form></div>`;
+    html += state.accounts.length ? `<div class="list">${state.accounts.map(a => `<div class="item">
+      <div class="item-head"><span class="item-title">${esc(a.name)}</span>${badge(a.platform, 'info')}</div>
+      <div class="item-meta mono">${esc(a.id)}</div>
+      <div class="item-meta">Profile: ${esc(a.profile || 'not set')} · created ${esc(when(a.createdAt))}</div>
+      <div class="item-actions">
+        <button class="small ghost" data-action="copy" data-text="${esc(a.id)}">Copy UUID</button>
+        <button class="small ghost" data-action="account-hooks" data-id="${esc(a.id)}">Hook hooks…</button>
+        <button class="small danger ghost" data-action="account-delete" data-id="${esc(a.id)}">Delete</button>
+      </div></div>`).join('')}</div>` : `<div class="empty">No accounts yet. Add one to target Claude Code hooks at it.</div>`;
+    return html;
+  }
+
+  function viewHooks() {
+    const accounts = state.accounts;
+    if (!accounts.length) return `<div class="card"><h2>Claude Code hooks</h2><p>Add an account first — hooks are bound to an account UUID so events route to the right RCC account.</p><button data-action="go" data-page="accounts">Add account</button></div>`;
+    const selected = state.selectedHookAccount || accounts[0].id;
+    const diag = state.hookDiag[selected];
+    let html = `<div class="notice warn"><div><strong>What hook installation does.</strong> Writes RCC entries to your per-user Claude Code settings file (<span class="mono">~/.claude/settings.json</span> from the agent process). It preserves your other settings, creates a timestamped backup first, never touches <span class="mono">managed-settings.json</span>, and never uses wildcards or universal Allow All rules. The observer only records metadata; the interactive bridge forwards PermissionRequest / Elicitation / PreToolUse / pre-prompt events to the RCC dashboard and returns your decision, fail-open.</div></div>`;
+    html += `<div class="card"><h2>Account &amp; settings file</h2>
+      <div class="form-grid" style="margin-top:8px">
+        <label class="field">Account UUID<select id="hook-account">${accounts.map(a => `<option value="${esc(a.id)}" ${a.id === selected ? 'selected' : ''}>${esc(a.name)} — ${esc(a.id.slice(0, 8))}</option>`).join('')}</select></label>
+        <label class="field">Custom settings path (optional)<span class="hint">Leave blank for ~/.claude/settings.json. managed-settings.json is rejected.</span><input id="hook-settings-path" placeholder="e.g. C:\\Users\\me\\.claude\\settings.json"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button data-action="hook-diagnose">1. Diagnose (read-only)</button>
+        <button class="ghost" data-action="hook-install" data-mode="observe">2a. Install observer only</button>
+        <button class="ghost" data-action="hook-install" data-mode="bridge">2b. Install observer + interactive bridge</button>
+        <button class="danger ghost" data-action="hook-remove">3. Remove RCC hooks</button>
+      </div>
+      ${diag ? hookDiagHtml(diag) : ''}
+      ${state.hookResult.message ? `<div class="notice ${state.hookResult.tone || 'ok'}" style="margin-top:12px"><div>${esc(state.hookResult.message)}</div></div>` : ''}
+    </div>`;
+    html += `<div class="card"><h2>How the interactive bridge works</h2>
+      <p class="small">When Claude Code asks for a tool permission, an AskUserQuestion answer, or an MCP elicitation in a terminal session, RCC's bridge hook posts the request to this local agent (127.0.0.1:${esc(state.status?.bridgePort || '47631')}) with a short-lived local token. The agent forwards it over the relay to your paired phone and the web dashboard. Your Allow / Deny / answer comes back and the hook prints the official Claude Code hook response. If the backend is unreachable or the request times out, the hook prints nothing and Claude shows its normal terminal prompt — RCC never blocks Claude.</p>
+      <p class="small">Android / iPhone: install the PWA from the RCC web dashboard over HTTPS, pair the phone (Devices → Create pairing code → Mobile), then enable push notifications in Security.</p>
+    </div>`;
+    return html;
+  }
+
+  function hookDiagHtml(diag) {
+    if (diag.error) return `<div class="notice danger" style="margin-top:12px"><div>${esc(diag.error)}</div></div>`;
+    return `<div class="card" style="margin-top:12px;background:#060b15"><h3>Diagnostics</h3><dl class="kv">
+      <dt>Settings path</dt><dd class="mono">${esc(diag.settingsPath)}</dd>
+      <dt>Configuration</dt><dd>${badge(diag.configuration, diag.configuration === 'valid' ? 'ok' : diag.configuration === 'missing' ? 'muted' : 'danger')}</dd>
+      <dt>Observer hooks installed</dt><dd>${esc(diag.rccHookCount)}</dd>
+      <dt>Bridge hooks installed</dt><dd>${esc(diag.rccBridgeHookCount)}</dd>
+      <dt>Claude CLI</dt><dd>${esc(diag.claudeCli)}</dd>
+      <dt>Organization managed settings</dt><dd>${esc(diag.organizationManagedSettings)}</dd>
+      <dt>Capability</dt><dd>${esc(diag.controlCapability)}</dd>
+      <dt>Observer events</dt><dd class="mono">${esc((diag.observerEvents || []).join(', '))}</dd>
+      <dt>Bridge events</dt><dd class="mono">${esc((diag.bridgeEvents || []).join(', '))}</dd>
+    </dl></div>`;
+  }
+
+  function viewPairing(s) {
+    let html = `<div class="card"><h2>Backend &amp; pairing</h2>
+      <form id="config-form" class="form-grid" style="margin-top:8px">
+        <label class="field full">Backend URL<span class="hint">The RCC control-plane server (https:// recommended for phones).</span><input name="backendUrl" value="${esc(s.backendUrl || '')}" placeholder="https://rcc.example.com" required></label>
+        <label class="field">Device name<input name="name" value="${esc(s.name || '')}" maxlength="100" placeholder="My Windows PC"></label>
+        <label class="field">Pairing code (one-time, 5 min)<span class="hint">Create it in the web dashboard: Devices → Create pairing code → Desktop agent.</span><input name="pairCode" placeholder="ABCD-EFGH" maxlength="12"></label>
+        <label class="field full">Default account UUID for hooks/events (optional)<input name="accountId" value="${esc(s.accountId || '')}" placeholder="UUID"></label>
+        <div class="form-actions full"><button type="submit">Save &amp; connect</button></div>
+      </form>
+    </div>`;
+    html += `<div class="card"><h2>Connection status</h2><dl class="kv">
+      <dt>Paired</dt><dd>${s.paired ? badge('paired', 'ok') : badge('not paired', 'warn')}</dd>
+      <dt>Device ID</dt><dd class="mono">${esc(s.deviceId || '—')}</dd>
+      <dt>Backend reachable</dt><dd>${s.connected ? badge('connected', 'ok') : badge('offline', 'danger')}</dd>
+      <dt>Bridge API (loopback)</dt><dd class="mono">http://127.0.0.1:${esc(s.bridgePort)} — protected by RCC_LOCAL_TOKEN</dd>
+    </dl></div>`;
+    html += `<div class="card"><h2>How to pair</h2>
+      <ol class="small" style="line-height:1.8;padding-left:18px">
+        <li>Sign in to the RCC web dashboard as owner.</li>
+        <li>Open <strong>Devices &amp; Pairing</strong> → choose <strong>Desktop agent</strong> → <strong>Create pairing code</strong>.</li>
+        <li>Paste the 8-character code above and click <strong>Save &amp; connect</strong>.</li>
+        <li>The agent stores its device token locally (mode 0600 in the agent state store) and keeps it refreshed automatically (15-minute access tokens, rotating refresh tokens).</li>
+        <li>Revoke the PC anytime from the web dashboard (Devices → Revoke).</li>
+      </ol></div>`;
+    return html;
+  }
+
+  function viewSettings(s) {
+    const ac = s.autoContinue || {};
+    return `<div class="card"><h2>Local auto-continue defaults</h2>
+      <p class="small">The web dashboard is authoritative once connected; these are applied locally as defaults.</p>
+      <form id="auto-form" class="form-grid" style="margin-top:8px">
+        <label class="field">Enabled<select name="enabled"><option value="true" ${ac.enabled ? 'selected' : ''}>Enabled</option><option value="false" ${!ac.enabled ? 'selected' : ''}>Disabled</option></select></label>
+        <label class="field">Resume prompt<input name="prompt" value="${esc(ac.prompt || 'Continue')}" maxlength="500"></label>
+        <label class="field">Lead seconds<input name="leadSeconds" type="number" min="0" max="600" value="${esc(ac.leadSeconds ?? 15)}"></label>
+        <label class="field">Max attempts<input name="maxAttempts" type="number" min="1" max="10" value="${esc(ac.maxAttempts ?? 3)}"></label>
+        <div class="full"><button type="submit">Save local defaults</button></div>
+      </form></div>
+    <div class="card"><h2>Emergency stop</h2>
+      <p class="small">Stops every managed Claude Agent SDK session on this PC, disconnects from the backend, stops the loopback bridge API and exits the agent process (if the desktop shell is running a supervised agent). Use this if a session behaves unexpectedly.</p>
+      <div class="row"><button class="danger" data-action="emergency-stop">Emergency stop</button></div>
+    </div>
+    <div class="card"><h2>About</h2>
+      <p class="small">Rohan Claude Control Center desktop agent v${esc(s.version || '1.0.0')} — Node ${esc(s.platform || '')} local agent. Managed sessions use the official <span class="mono">@anthropic-ai/claude-agent-sdk</span> if installed; RCC is not affiliated with Anthropic.</p>
+    </div>`;
+  }
+
+  // ---------- action handlers ----------
+  const actions = {
+    'go': el => { state.page = el.dataset.page; render(); },
+    'open-dashboard': () => { const url = state.status?.backendUrl; if (url) window.open(url, '_blank', 'noopener'); },
+    'copy': async el => { try { await navigator.clipboard.writeText(el.dataset.text); toast('Copied', 'success'); } catch { toast(el.dataset.text, 'info', 8000); } },
+    'account-hooks': el => { state.selectedHookAccount = el.dataset.id; state.page = 'hooks'; render(); },
+    'account-delete': async el => {
+      if (!confirm('Delete this local account identifier? Sessions/events already routed under it are not deleted.')) return;
+      try { await localApi(`/api/accounts/${el.dataset.id}`, { method: 'DELETE' }); await refresh(true); toast('Account deleted', 'success'); }
+      catch (error) { toast(error.message, 'error'); }
+    },
+    'hook-diagnose': async () => {
+      const accountId = $('#hook-account')?.value;
+      try {
+        const diag = await localApi('/api/hooks/diagnose', { body: { accountId } });
+        state.hookDiag[accountId] = diag; render();
+      } catch (error) { state.hookDiag[accountId] = { error: error.message }; render(); }
+    },
+    'hook-install': async el => {
+      const accountId = $('#hook-account')?.value;
+      const settingsPath = $('#hook-settings-path')?.value?.trim() || undefined;
+      const mode = el.dataset.mode;
+      if (!confirm(`Install RCC ${mode === 'bridge' ? 'observer + interactive bridge' : 'observer'} hooks for this account into ${settingsPath || '~/.claude/settings.json'}? A backup is written first and your other settings are preserved.`)) return;
+      try {
+        const result = await localApi('/api/hooks/install', { body: { accountId, mode, settingsPath } });
+        state.hookResult = { tone: 'ok', message: `Installed (${mode}) in ${result.settingsPath}${result.backup ? ` — backup: ${result.backup}` : ''}. Restart Claude Code to load the hooks.` };
+        const diag = await localApi('/api/hooks/diagnose', { body: { accountId } }).catch(() => null);
+        if (diag) state.hookDiag[accountId] = diag;
+        render();
+      } catch (error) { state.hookResult = { tone: 'danger', message: `Install failed: ${error.message}` }; render(); }
+    },
+    'hook-remove': async () => {
+      const accountId = $('#hook-account')?.value;
+      const settingsPath = $('#hook-settings-path')?.value?.trim() || undefined;
+      if (!confirm('Remove RCC observer and bridge hooks from the settings file? Your other hooks and settings remain; a backup is written first.')) return;
+      try {
+        const result = await localApi('/api/hooks/remove', { body: { accountId, settingsPath, mode: 'all' } });
+        state.hookResult = { tone: 'ok', message: result.changed ? `Removed RCC hooks from ${result.settingsPath}${result.backup ? ` — backup: ${result.backup}` : ''}.` : `No RCC hooks were present in ${result.settingsPath}.` };
+        const diag = await localApi('/api/hooks/diagnose', { body: { accountId } }).catch(() => null);
+        if (diag) state.hookDiag[accountId] = diag;
+        render();
+      } catch (error) { state.hookResult = { tone: 'danger', message: `Remove failed: ${error.message}` }; render(); }
+    },
+    'session-interrupt': async el => {
+      try { await localApi('/api/agent/command', { body: { command: 'session.interrupt', payload: { sessionId: el.dataset.id } } }); toast('Interrupt sent', 'success'); await refresh(true); }
+      catch (error) { toast(error.message, 'error'); }
+    },
+    'session-prompt': async el => {
+      const text = prompt('Send prompt to this session:');
+      if (!text || !text.trim()) return;
+      try { await localApi('/api/agent/command', { body: { command: 'session.prompt', payload: { sessionId: el.dataset.id, text: text.trim() } } }); toast('Prompt sent', 'success'); }
+      catch (error) { toast(error.message, 'error'); }
+    },
+    'session-stop': async el => {
+      if (!confirm('Stop this managed session? The Claude Agent SDK session is closed.')) return;
+      try { await localApi('/api/agent/command', { body: { command: 'session.stop', payload: { sessionId: el.dataset.id } } }); toast('Stopped', 'success'); await refresh(true); }
+      catch (error) { toast(error.message, 'error'); }
+    },
+    'emergency-stop': async () => {
+      if (!confirm('Emergency stop: interrupt and close ALL managed Claude sessions, disconnect from the backend and stop the local agent? This cannot be undone from the UI.')) return;
+      try { await localApi('/api/emergency-stop', { body: {} }); toast('Emergency stop requested — agent is shutting down', 'success'); setConn(false, 'Stopped'); }
+      catch (error) { toast(error.message, 'error'); }
+    },
+    'close-modal': () => closeModal()
+  };
+
+  document.addEventListener('click', async event => {
+    const el = event.target.closest('[data-action]');
+    if (!el) return;
+    const handler = actions[el.dataset.action];
+    if (!handler) return;
+    event.preventDefault();
+    try { await handler(el, event); } catch (error) { toast(error.message || String(error), 'error'); }
+  });
+
+  document.addEventListener('change', event => {
+    if (event.target.id === 'hook-account') { state.selectedHookAccount = event.target.value; render(); }
+  });
+
+  document.addEventListener('submit', async event => {
+    const form = event.target;
+    event.preventDefault();
+    if (form.id === 'account-form') {
+      const data = new FormData(form);
+      try {
+        await localApi('/api/accounts', { body: { name: String(data.get('name') || '').trim(), platform: String(data.get('platform') || 'code'), profile: String(data.get('profile') || '').trim() } });
+        form.reset(); await refresh(true); toast('Account added', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    }
+    if (form.id === 'config-form') {
+      const data = new FormData(form);
+      const body = { backendUrl: String(data.get('backendUrl') || '').trim(), name: String(data.get('name') || '').trim(), accountId: String(data.get('accountId') || '').trim() || null };
+      const pairCode = String(data.get('pairCode') || '').trim();
+      if (pairCode) body.pairCode = pairCode;
+      try {
+        const result = await localApi('/api/local/config', { body });
+        state.status = result.status || state.status;
+        render(); toast(pairCode ? 'Paired and reconnecting…' : 'Saved', 'success');
+        await refresh(true);
+      } catch (error) { toast(error.message, 'error'); }
+    }
+    if (form.id === 'auto-form') {
+      const data = new FormData(form);
+      try {
+        await localApi('/api/auto-continue', { method: 'PUT', body: {
+          enabled: String(data.get('enabled')) === 'true', prompt: String(data.get('prompt') || '').trim(),
+          leadSeconds: Number(data.get('leadSeconds')), maxAttempts: Number(data.get('maxAttempts'))
+        } });
+        await refresh(true); toast('Saved', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    }
+  });
+
+  // Refresh every 4s while the page is visible.
+  setInterval(() => { if (!document.hidden) refresh(true).catch(() => {}); }, 4000);
+
+  refresh(true);
 })();

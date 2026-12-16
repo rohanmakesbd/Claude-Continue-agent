@@ -18,7 +18,33 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
-      - run: npx tauri build --bundles nsis
+      - name: Build bundled local agent (rcc-agent.exe, Node SEA)
+        shell: pwsh
+        run: pwsh scripts/bundle-agent-windows.ps1
+      - name: Build Tauri app and NSIS installer (signed updater artifacts)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles nsis
+      - name: Publish update manifest (latest.json) for the signed updater
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $sigFile = Get-ChildItem -Path 'src-tauri/target/release/bundle/nsis' -File -Filter '*.exe.sig' | Select-Object -First 1
+          if (-not $sigFile) { throw 'No updater signature (.exe.sig) was produced. Set TAURI_SIGNING_PRIVATE_KEY.' }
+          $sig = (Get-Content $sigFile.FullName -Raw).Trim()
+          $url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Rohan-Claude-Control-Center-Setup.exe"
+          $manifest = @{
+            version = $version
+            notes = "Rohan Claude Control Center v$version"
+            pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{
+              'windows-x86_64' = @{ signature = $sig; url = $url }
+            }
+          } | ConvertTo-Json -Depth 5
+          New-Item -ItemType Directory -Force -Path 'dist-installer' | Out-Null
+          Set-Content -Path 'dist-installer/latest.json' -Value $manifest -Encoding UTF8
       - name: Prepare Windows installer
         shell: pwsh
         run: |
@@ -27,7 +53,6 @@ jobs:
           if ($installers.Count -ne 1) {
             throw "Expected exactly one NSIS *-setup.exe installer, found $($installers.Count)."
           }
-          # Check the DOS and PE signatures to catch empty or incorrectly named files.
           $stream = [System.IO.File]::OpenRead($installers[0].FullName)
           try {
             $reader = [System.IO.BinaryReader]::new($stream)
@@ -43,7 +68,9 @@ jobs:
       - name: Upload direct Windows EXE
         uses: actions/upload-artifact@v7
         with:
-          path: dist-installer/Rohan-Claude-Control-Center-Setup.exe
+          path: |
+            dist-installer/Rohan-Claude-Control-Center-Setup.exe
+            dist-installer/latest.json
           archive: false
           if-no-files-found: error
           retention-days: 90
@@ -88,4 +115,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           test -s dist-installer/Rohan-Claude-Control-Center-Setup.exe
-          gh release create "$GITHUB_REF_NAME" dist-installer/Rohan-Claude-Control-Center-Setup.exe --verify-tag --generate-notes
+          test -s dist-installer/latest.json
+          gh release create "$GITHUB_REF_NAME" dist-installer/Rohan-Claude-Control-Center-Setup.exe dist-installer/latest.json --verify-tag --generate-notes

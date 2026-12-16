@@ -1,208 +1,42 @@
 <!doctype html>
-<html lang="bn">
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RCC Desktop</title>
-<link rel="stylesheet" href="/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Rohan Claude Control Center — Desktop</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="login" class="panel" hidden>
-  <div class="eyebrow">ROHAN CLAUDE CONTROL CENTER</div>
-  <h1>Owner Login</h1>
-  <label>Password <input id="pw" type="password" autocomplete="current-password"></label>
-  <button id="do-login" class="primary">Login</button>
-  <p id="login-err" class="error" hidden></p>
-  <p class="fine">প্রথমবার চালানোর সময় RCC_PASSWORD দিয়ে Server চালু থাকতে হবে।</p>
-</div>
-
-<div id="app" hidden>
-  <aside>
-    <div class="brand"><div class="logo">R</div><div><strong>RCC</strong><small>DESKTOP</small></div></div>
-    <nav id="nav">
-      <button data-s="dashboard" class="active">📊 Dashboard</button>
-      <button data-s="accounts">👤 Accounts</button>
-      <button data-s="sessions">🧵 Sessions</button>
-      <button data-s="agent">🤖 Agent Manager</button>
-      <button data-s="auto">🔁 Auto Continue</button>
-      <button data-s="questions">❓ Questions</button>
-      <button data-s="permissions">🔐 Permissions</button>
-      <button data-s="devices">📱 Devices</button>
-      <button data-s="notifications">🔔 Notifications</button>
-      <button data-s="model">🧠 Model &amp; Effort</button>
-      <button data-s="usage">📈 Usage Monitor</button>
-      <button data-s="integrations">🔗 Integrations</button>
-      <button data-s="history">📜 History</button>
-      <button data-s="security">🛡️ Security</button>
-      <button data-s="updates">⬆️ Updates</button>
-      <button data-s="settings">⚙️ Settings</button>
-      <button data-s="diagnostics">🩺 Diagnostics</button>
-      <button data-s="about">ℹ️ About</button>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark">R</span><div><strong>ROHAN</strong><small>CLAUDE CONTROL CENTER</small></div></div>
+    <nav aria-label="Main navigation">
+      <button class="nav active" data-page="dashboard">◫ Dashboard</button>
+      <button class="nav" data-page="pending">? Pending requests <span class="count" id="pending-count" hidden>0</span></button>
+      <button class="nav" data-page="accounts">◈ Accounts</button>
+      <button class="nav" data-page="hooks">⇄ Claude Code hooks</button>
+      <button class="nav" data-page="pairing">⌂ Connection &amp; pairing</button>
+      <button class="nav" data-page="settings">✧ Settings &amp; emergency</button>
     </nav>
-    <div id="agent-pill" class="pill off">Agent: …</div>
+    <div class="sidebar-foot">
+      <span id="conn-dot" class="dot"></span><span id="conn-label">Connecting…</span><br>
+      <span id="version-label">v1.0.0</span>
+    </div>
   </aside>
+
   <main>
-    <section id="s-dashboard" class="screen">
-      <div class="eyebrow">DASHBOARD</div><h1>সকল Account ও Session এক জায়গায়</h1>
-      <div id="dash-cards" class="cards"></div>
-      <h2>সাম্প্রতিক Activity</h2><div id="dash-activity" class="list"></div>
-    </section>
-
-    <section id="s-accounts" class="screen" hidden>
-      <div class="eyebrow">MULTI-ACCOUNT</div><h1>Claude Accounts</h1>
-      <div class="panel"><h2>নতুন Account</h2>
-        <label>Name <input id="acc-name" placeholder="Account A"></label>
-        <label>Platform <select id="acc-platform"><option>code</option><option>website</option><option>desktop</option></select></label>
-        <button id="acc-add" class="primary">যোগ করুন</button>
-      </div>
-      <div id="acc-list" class="list"></div>
-      <p class="fine">প্রতিটি Account আলাদা Profile, Session, Usage ও Permission পায় — একটির তথ্য অন্যটিতে যায় না।</p>
-    </section>
-
-    <section id="s-sessions" class="screen" hidden>
-      <div class="eyebrow">SESSION MANAGER</div><h1>সকল Session</h1>
-      <div id="sess-list" class="list"></div>
-      <div class="panel"><h2>ম্যানুয়াল Session যোগ</h2>
-        <label>Account <select id="sess-acc"></select></label>
-        <label>Name <input id="sess-name" placeholder="My task"></label>
-        <label>Project <input id="sess-project" placeholder="repo name"></label>
-        <label>Status <select id="sess-status"><option>unknown</option><option>running</option><option>waiting</option><option>limited</option><option>completed</option><option>failed</option></select></label>
-        <button id="sess-add" class="primary">যোগ করুন</button>
-      </div>
-    </section>
-
-    <section id="s-agent" class="screen" hidden>
-      <div class="eyebrow">LOCAL BACKGROUND AGENT</div><h1>Agent Manager</h1>
-      <div id="agent-status" class="panel"></div>
-      <div class="panel"><h2>নতুন Managed Session শুরু</h2>
-        <label>Account <select id="ag-acc"></select></label>
-        <label>Title <input id="ag-title" placeholder="Feature X"></label>
-        <label>Prompt <textarea id="ag-prompt" placeholder="Claude-কে যা করতে বলছেন…"></textarea></label>
-        <label>Working dir (ঐচ্ছিক) <input id="ag-cwd" placeholder="C:\projects\myrepo"></label>
-        <button id="ag-start" class="primary">🚀 Session শুরু করুন (Local Agent)</button>
-        <p id="ag-msg" class="fine"></p>
-      </div>
-      <div class="panel"><h2>Emergency</h2>
-        <button id="ag-stop-all" class="danger">⛔ সব RCC Session থামান</button>
-        <p class="fine">এটি শুধু RCC-র নিয়ন্ত্রিত Session বন্ধ করে; চালু থাকা Claude Code টার্মিনালে হস্তক্ষেপ করে না।</p>
-      </div>
-    </section>
-
-    <section id="s-auto" class="screen" hidden>
-      <div class="eyebrow">AUTO CONTINUE ENGINE</div><h1>Resume Ledger</h1>
-      <div id="auto-list" class="list"></div>
-      <div class="panel"><h2>Manual Resume</h2>
-        <label>Account <select id="auto-acc"></select></label>
-        <label>Session ID <input id="auto-sess" placeholder="claude session id"></label>
-        <button id="auto-go" class="primary">Resume নিবেদন (Idempotent)</button>
-        <p class="fine">Reset আগে যাচাই করা হবে; একই Limit-এ দুইবার Continue যাবে না। Native resume চললে RCC বিরত থাকে।</p>
-      </div>
-    </section>
-
-    <section id="s-questions" class="screen" hidden>
-      <div class="eyebrow">QUESTION MANAGER</div><h1>Claude-এর প্রশ্ন</h1>
-      <div id="q-pending" class="list"></div><h2>সম্পন্ন</h2><div id="q-done" class="list"></div>
-    </section>
-
-    <section id="s-permissions" class="screen" hidden>
-      <div class="eyebrow">PERMISSION MANAGER</div><h1>অনুমতি</h1>
-      <div id="p-pending" class="list"></div><h2>সিদ্ধান্ত</h2><div id="p-done" class="list"></div>
-      <div class="panel"><h2>Permission Rules (Low-risk শুধু)</h2>
-        <label>Account <select id="rule-acc"></select></label>
-        <label>Tool pattern <input id="rule-pattern" placeholder="Read* বা Bash(git status)"></label>
-        <label>Risk <select id="rule-risk"><option>low</option><option>medium</option><option>high</option></select></label>
-        <label>Decision <select id="rule-dec"><option>allow</option><option>deny</option></select></label>
-        <button id="rule-add" class="primary">Rule যোগ</button>
-        <p id="rule-msg" class="fine"></p>
-      </div>
-      <div id="rule-list" class="list"></div>
-    </section>
-
-    <section id="s-devices" class="screen" hidden>
-      <div class="eyebrow">DEVICE PAIRING</div><h1>Devices</h1>
-      <div class="panel"><h2>নতুন Pairing Code</h2>
-        <label>Scope <select id="pair-scope"><option>mobile</option><option>desktop</option><option>browser</option><option>extension</option></select></label>
-        <label>Label <input id="pair-label" placeholder="Rohan's phone"></label>
-        <button id="pair-go" class="primary">কোড তৈরি</button>
-        <div id="pair-out" class="code" hidden></div>
-      </div>
-      <div id="dev-list" class="list"></div>
-    </section>
-
-    <section id="s-notifications" class="screen" hidden>
-      <div class="eyebrow">NOTIFICATION HISTORY</div><h1>Notifications</h1>
-      <div id="notif-list" class="list"></div>
-    </section>
-
-    <section id="s-model" class="screen" hidden>
-      <div class="eyebrow">MODEL &amp; EFFORT CONTROLLER</div><h1>Account-ভিত্তিক নিয়ন্ত্রণ</h1>
-      <div id="model-list" class="list"></div>
-    </section>
-
-    <section id="s-usage" class="screen" hidden>
-      <div class="eyebrow">USAGE MONITOR</div><h1>Limit ও Reset Status</h1>
-      <div id="usage-cards" class="cards"></div>
-      <h2>Usage Events</h2><div id="usage-events" class="list"></div>
-    </section>
-
-    <section id="s-integrations" class="screen" hidden>
-      <div class="eyebrow">INTEGRATIONS</div><h1>Claude প্ল্যাটফর্ম সংযোগ</h1>
-      <div id="integ" class="list"></div>
-    </section>
-
-    <section id="s-history" class="screen" hidden>
-      <div class="eyebrow">HISTORY &amp; ANALYTICS</div><h1>সম্পূর্ণ ইতিহাস</h1>
-      <div id="ana-cards" class="cards"></div>
-      <h2>Recent</h2><div id="hist-list" class="list"></div>
-    </section>
-
-    <section id="s-security" class="screen" hidden>
-      <div class="eyebrow">SECURITY MANAGER</div><h1>Audit ও Access</h1>
-      <h2>সাম্প্রতিক Audit Log</h2><div id="sec-audit" class="list"></div>
-      <div class="panel"><h2>নীতি</h2>
-        <p class="fine">• HTTPS/WSS · Device token hash + refresh rotation · Owner cookie HttpOnly<br>
-        • Permission: Low=rule, Medium/High=সবসময় মানুষের সিদ্ধান্ত · Universal Allow-All নেই<br>
-        • Account isolation: প্রতিটি row account_id সহ, কোড ও DB দুই স্তরে enforcement<br>
-        • Tauri updater signature verification কখনো বন্ধ হবে না</p>
-      </div>
-    </section>
-
-    <section id="s-updates" class="screen" hidden>
-      <div class="eyebrow">AUTO UPDATER</div><h1>Updates</h1>
-      <div id="upd-info" class="panel"></div>
-      <div class="panel"><h2>GitHub Release</h2>
-        <p class="fine">সরাসরি EXE ডাউনলোড: <a href="https://github.com/rohanmakesbd/Claude-Continue-agent/releases" target="_blank" rel="noopener">Releases page</a></p>
-        <p class="fine">Stable ট্যাগ হলে GitHub Actions স্বয়ংক্রিয় Release + Signed Update manifest তৈরি করে। Private signing key শুধু GitHub Secrets-এ থাকে।</p>
-      </div>
-    </section>
-
-    <section id="s-settings" class="screen" hidden>
-      <div class="eyebrow">SETTINGS</div><h1>সাধারণ কনফিগারেশন</h1>
-      <div class="panel"><h2>Backend</h2><div id="set-backend" class="fine"></div></div>
-      <div class="panel"><h2>Session</h2>
-        <button id="set-logout" class="danger">Logout</button>
-      </div>
-    </section>
-
-    <section id="s-diagnostics" class="screen" hidden>
-      <div class="eyebrow">DIAGNOSTICS</div><h1>সংযোগ ও ত্রুটি পরীক্ষা</h1>
-      <div class="panel"><h2>Backend Health</h2><pre id="diag-health" class="code"></pre>
-        <button id="diag-refresh" class="ghost">আবার পরীক্ষা</button></div>
-      <div class="panel"><h2>Local Agent</h2><pre id="diag-agent" class="code"></pre></div>
-      <div class="panel"><h2>Relay / Push</h2><pre id="diag-relay" class="code"></pre></div>
-    </section>
-
-    <section id="s-about" class="screen" hidden>
-      <div class="eyebrow">ABOUT</div><h1>Rohan Claude Control Center</h1>
-      <div class="panel">
-        <p><b>Version</b> 1.0.0-dev · Contract 1.0.0</p>
-        <p class="fine">Local Agent + Claude Session Controller + Secure Remote Relay + Mobile Decision System.<br>
-        Claude Code (Agent SDK) · Website (Chrome Extension) · Desktop — তিনটি প্ল্যাটফর্মের জন্য কেন্দ্রীয় নিয়ন্ত্রণ।</p>
-        <p class="fine">সীমাবদ্ধতা: PC বন্ধ থাকলে Local Session চলবে না; Website Chat-এ সর্বজনীন Official Remote Control API নেই — Monitoring + সীমিত নিয়ন্ত্রণ।</p>
-      </div>
-    </section>
+    <header class="topbar">
+      <div><span class="eyebrow" id="page-eyebrow">LOCAL WORKSPACE</span><h1 id="page-title">Dashboard</h1></div>
+      <button id="refresh" class="ghost small">↻ Refresh</button>
+    </header>
+    <div id="error" class="notice danger" role="alert" hidden></div>
+    <div id="banner"></div>
+    <section id="page"></section>
+    <footer>RCC desktop agent · runs on this PC only · no Claude credentials are collected or stored</footer>
   </main>
-</div>
-<script type="module" src="/app.js"></script>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <script src="app.js" defer></script>
 </body>
 </html>

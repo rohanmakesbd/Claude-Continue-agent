@@ -2,31 +2,9 @@
   "manifest_version": 3,
   "name": "RCC Claude Website Adapter",
   "version": "1.0.0",
-  "description": "Pairs your browser with Rohan Claude Control Center: visible usage-limit detection, status reporting, and pending question/permission badges.",
-  "permissions": [
-    "storage",
-    "activeTab",
-    "scripting",
-    "alarms",
-    "tabs"
-  ],
-  "host_permissions": [
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://claude.ai/*",
-    "https://*.claude.ai/*",
-    "https://*/*",
-    "http://*/*"
-  ],
-  "background": {
-    "service_worker": "background.js",
-    "type": "module"
-  },
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "RCC Website Adapter"
-  },
-  "icons": {
-    "128": "icon128.png"
-  }
+  "description": "Best-effort observer for claude.ai: detects visible usage-limit and question screens and reports them to your RCC backend. Never reads credentials or sends page content.",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": ["https://claude.ai/*", "http://localhost/*", "https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "RCC website adapter" }
 }

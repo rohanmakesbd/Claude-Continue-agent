@@ -1,87 +1,71 @@
-// Dual-backend database layer.
-//   PostgreSQL (DATABASE_URL set)  -> production relay (Master Plan §8)
-//   SQLite (node:sqlite, fallback) -> local mode, first-run, sandbox tests
-// Both expose query(sql, params) -> { rows, rowCount } with $N placeholders
-// so application SQL is written once and runs on either engine.
+import pg from 'pg';
+import { newDb as pgMemNewDb, DataType as pgMemDataType } from 'pg-mem';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { randomUUID } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-
-const NOW_EXPR = { pg: 'now()', sqlite: "datetime('now')" };
-
-/** Rewrite $N placeholders to ordered ? marks (sqlite). */
-function translate(sql) {
-  const params = [];
-  const out = sql.replace(/\$(\d+)/g, (_m, n) => {
-    const idx = Number(n) - 1;
-    if (idx < 0 || idx > 999) throw new Error(`Bad placeholder $${n}`);
-    params.push(idx);
-    return '?';
-  });
-  const rewritten = out.replace(/\bnow\(\)/g, NOW_EXPR.sqlite);
-  return { text: rewritten, order: params };
-}
-
-export async function createDatabase({ databaseUrl, sqlitePath, logger = console } = {}) {
-  if (databaseUrl) {
-    const { default: pg } = await import('pg');
-    const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
-    await pool.query('SELECT 1');
-    logger.log?.('[rcc] database: postgresql');
-    return {
-      kind: 'postgres',
-      async query(text, params = []) {
-        const res = await pool.query(text, params);
-        return { rows: res.rows, rowCount: res.rowCount };
-      },
-      async close() { await pool.end(); },
-    };
+// DATABASE_URL=mem://rcc gives an in-memory pg-mem database for development
+// and previews on machines without PostgreSQL. Production must use a real
+// postgres:// URL — data in mem:// is lost when the process exits.
+export function createPool(connectionString) {
+  if (typeof connectionString === 'string' && connectionString.startsWith('mem://')) {
+    return createMemPool();
   }
-
-  const { DatabaseSync } = await import('node:sqlite');
-  const path = sqlitePath || './data/rcc.sqlite';
-  mkdirSync(dirname(path), { recursive: true });
-  const raw = new DatabaseSync(path);
-  raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  logger.log?.(`[rcc] database: sqlite (${path}) — set DATABASE_URL for production PostgreSQL`);
-
-  return {
-    kind: 'sqlite',
-    async query(text, params = []) {
-      const { text: translated, order } = translate(text);
-      const ordered = order.map((i) => params[i]);
-      const isSelect = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(translated) || /\bRETURNING\b/i.test(translated);
-      if (isSelect) {
-        const stmt = raw.prepare(translated);
-        const rows = stmt.all(...ordered);
-        return { rows, rowCount: rows.length };
-      }
-      if (params.length === 0) {
-        // Multi-statement scripts (migrations) and plain writes without params.
-        raw.exec(translated);
-        return { rows: [], rowCount: 0 };
-      }
-      const stmt = raw.prepare(translated);
-      const info = stmt.run(...ordered);
-      return { rows: [], rowCount: Number(info.changes ?? 0) };
-    },
-    async close() { raw.close(); },
-    uuid: randomUUID,
-  };
+  return new pg.Pool({ connectionString });
 }
 
-/** Parse a JSON column that may come back as string (sqlite) or object (pg). */
-export function asJson(value, fallback = null) {
+function createMemPool() {
+  const db = pgMemNewDb({ autoCreateForeignKeyIndices: true });
+  // Same shims as the test-suite (pg-mem lacks these PostgreSQL functions).
+  db.public.registerFunction({
+    name: 'length', args: [pgMemDataType.text], returns: pgMemDataType.int,
+    implementation: value => (value === null || value === undefined ? null : String(value).length),
+  });
+  db.public.registerFunction({
+    name: 'length', args: [pgMemDataType.regclass], returns: pgMemDataType.int, implementation: () => 1, impure: true,
+  });
+  const { Pool } = db.adapters.createPg();
+  return new Pool();
+}
+
+const MIGRATION_RE = /^\d+_[a-z0-9_-]+\.sql$/i;
+
+// Applies unapplied SQL migrations in filename order, recording each in
+// rcc_schema_migrations. Migration files carry their own BEGIN/COMMIT; on
+// error we stop so a half-applied schema is never recorded.
+export async function runMigrations(pool, directory = fileURLToPath(new URL('../migrations/', import.meta.url)), log = () => {}) {
+  const existing = await pool.query(
+    `SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name='rcc_schema_migrations'`
+  );
+  if (!existing.rowCount) {
+    await pool.query(`CREATE TABLE rcc_schema_migrations (
+      name text PRIMARY KEY,
+      applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+  }
+  const files = (await readdir(directory)).filter(name => MIGRATION_RE.test(name)).sort();
+  const done = new Set((await pool.query('SELECT name FROM rcc_schema_migrations')).rows.map(row => row.name));
+  const applied = [];
+  for (const name of files) {
+    if (done.has(name)) continue;
+    const sql = await readFile(join(directory, name), 'utf8');
+    try {
+      await pool.query(sql);
+      await pool.query('INSERT INTO rcc_schema_migrations (name) VALUES ($1)', [name]);
+      applied.push(name);
+      log(`Applied migration ${name}`);
+    } catch (error) {
+      throw new Error(`Migration ${name} failed: ${error.message}`);
+    }
+  }
+  return applied;
+}
+
+// pg returns jsonb parsed; pg-mem can return it as text. Accept both.
+export function jsonValue(value, fallback = {}) {
   if (value === null || value === undefined) return fallback;
-  if (typeof value === 'object') return value;
-  try { return JSON.parse(value); } catch { return fallback; }
-}
-
-/** Normalize a timestamp column that may be Date (pg) or string (sqlite). */
-export function asDate(value) {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value;
-  const t = Date.parse(value);
-  return Number.isNaN(t) ? null : new Date(t);
+  if (typeof value === 'string') {
+    try { return JSON.parse(value); } catch { return fallback; }
+  }
+  return value;
 }

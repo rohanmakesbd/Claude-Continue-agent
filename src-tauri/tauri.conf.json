@@ -11,14 +11,15 @@
     "windows": [
       {
         "title": "Rohan Claude Control Center",
-        "width": 800,
-        "height": 660,
-        "minWidth": 480,
-        "minHeight": 500
+        "width": 1040,
+        "height": 720,
+        "minWidth": 520,
+        "minHeight": 520,
+        "label": "main"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {
@@ -26,9 +27,29 @@
     "targets": [
       "nsis"
     ],
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "externalBin": [
+      "bin/rcc-agent"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEY4MTk0NENBNTI4QTM2RTMKUldUak5vcFN5a1FaK05nSFhHVXEzZDY3WU9uTFQyS05PQzR0OVY5RzBIdUJYeEx1Q3l5RDNKZ2kK",
+      "endpoints": [
+        "https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

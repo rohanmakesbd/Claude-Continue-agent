@@ -1,72 +1,50 @@
-// RCC extension popup: pair with backend, inspect the active Claude page,
-// show pending decisions, link an account for website usage tracking.
+// RCC Claude Website Adapter popup.
+import { buildObservation, HEURISTIC_VERSION } from './heuristics.js';
 
-const $ = (s) => document.querySelector(s);
-const send = (msg) => chrome.runtime.sendMessage(msg);
+const $ = selector => document.querySelector(selector);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SECRET = /^[A-Za-z0-9_-]{40,64}$/;
 
-async function render() {
-  const st = await send({ type: 'state' });
-  const paired = Boolean(st.accessToken);
-  $('#pair-view').hidden = paired;
-  $('#main-view').hidden = !paired;
-  $('#url').value = st.rccUrl || 'http://localhost:3000';
-  if (!paired) return;
-
-  const sync = await send({ type: 'sync' });
-  $('#st-agent').textContent = sync.agentOnline ? '🟢' : '🔴';
-  $('#st-pending').textContent = String(sync.pending ?? 0);
-  $('#st-sync').textContent = sync.lastSync ? new Date(sync.lastSync).toLocaleTimeString() : '—';
-  $('#badge').className = 'dot on';
-
-  // account select for website account link
-  try {
-    const res = await fetch(`${st.rccUrl}/api/state`, { headers: { Authorization: `Bearer ${st.accessToken}` } });
-    if (res.ok) {
-      const j = await res.json();
-      const sel = $('#acc');
-      const cur = st.accountId || '';
-      sel.innerHTML = '<option value="">— none —</option>' + (j.accounts || [])
-        .map((a) => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${a.name}</option>`).join('');
-      sel.onchange = () => send({ type: 'save', data: { accountId: sel.value } });
-    }
-  } catch { /* backend offline */ }
+async function load() {
+  const stored = await chrome.storage.local.get(['backendUrl', 'accountId', 'extensionSecret', 'monitoring', 'lastObservation']);
+  $('#backend-url').value = stored.backendUrl || '';
+  $('#account-id').value = stored.accountId || '';
+  $('#extension-secret').value = stored.extensionSecret || '';
+  $('#monitoring').checked = stored.monitoring !== false;
+  if (stored.lastObservation) {
+    const o = stored.lastObservation;
+    $('#result').textContent = `Last classification: ${o.state} (${o.reason || 'no detail'})${o.sentAt ? ` · sent ${new Date(o.sentAt).toLocaleTimeString()}` : o.error ? ` · not sent: ${o.error}` : ''}`;
+  }
+  $('#status').textContent = 'Settings loaded locally. Nothing is sent until you configure a backend and secret.';
 }
 
-$('#pair').onclick = async () => {
-  $('#pair-err').hidden = true;
-  const r = await send({
-    type: 'pair',
-    data: { rccUrl: $('#url').value.trim().replace(/\/$/, ''), code: $('#code').value.trim().toUpperCase(), name: $('#name').value.trim() },
-  });
-  if (!r.ok) { $('#pair-err').textContent = r.error || 'ব্যর্থ'; $('#pair-err').hidden = false; return; }
-  render();
-};
+$('#save').addEventListener('click', async () => {
+  const backendUrl = $('#backend-url').value.trim().replace(/\/+$/, '');
+  const accountId = $('#account-id').value.trim();
+  const extensionSecret = $('#extension-secret').value.trim();
+  const monitoring = $('#monitoring').checked;
+  if (backendUrl && !/^https?:\/\//.test(backendUrl)) { $('#status').textContent = 'Backend URL must start with http:// or https://'; return; }
+  if (accountId && !UUID.test(accountId)) { $('#status').textContent = 'Account ID must be a valid UUID or empty.'; return; }
+  if (extensionSecret && !SECRET.test(extensionSecret)) { $('#status').textContent = 'Extension secret looks invalid (expected 40–64 URL-safe characters).'; return; }
+  await chrome.storage.local.set({ backendUrl, accountId, extensionSecret, monitoring });
+  $('#status').textContent = 'Saved. ' + (backendUrl && accountId && extensionSecret ? (monitoring ? 'Monitoring is active.' : 'Monitoring is off — use the button below to send a single observation.') : 'Complete all three fields to enable sending.');
+});
 
-$('#inspect').onclick = async () => {
-  $('#result').textContent = 'Inspecting…';
-  const r = await send({ type: 'inspect' });
-  if (!r.ok) { $('#result').textContent = `Claude tab পাওয়া যায়নি (${r.reason}) — claude.ai ট্যাবে খুলুন`; return; }
-  const flags = [
-    r.limit && '⏳ Usage limit সম্ভাব্য',
-    r.waiting && '🟡 Waiting state',
-    r.question && '❓ Question সম্ভাব্য',
-    r.done && '✅ Completion সম্ভাব্য',
-  ].filter(Boolean);
-  $('#result').textContent = flags.length ? flags.join('\n') + '\n\n' + (r.snippet || '') : 'কোনো limit/question signal নেই — Status normal';
-  if (r.limit || r.done || r.question) send({ type: 'sync' }).then(() => render());
-};
+$('#observe').addEventListener('click', async () => {
+  const result = $('#result');
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let url;
+  try { url = new URL(tab.url); } catch { result.textContent = 'Open https://claude.ai first.'; return; }
+  if (url.protocol !== 'https:' || url.hostname !== 'claude.ai') { result.textContent = 'This tab is not claude.ai — open Claude and try again.'; return; }
+  result.textContent = 'Classifying…';
+  try {
+    const response = await chrome.runtime.sendMessage({ type: 'rcc:observe-now' });
+    if (!response) { result.textContent = 'No response from the background worker.'; return; }
+    if (response.ok) result.textContent = 'Observation sent to your RCC backend.';
+    else result.textContent = `Not sent: ${response.error || 'unknown error'}`;
+    const stored = await chrome.storage.local.get(['lastObservation']);
+    if (stored.lastObservation) result.textContent += ` (${stored.lastObservation.state}: ${stored.lastObservation.reason})`;
+  } catch (error) { result.textContent = `Failed: ${String(error.message || error)}`; }
+});
 
-$('#sync').onclick = async () => {
-  const r = await send({ type: 'sync' });
-  $('#st-sync').textContent = r.lastSync ? new Date(r.lastSync).toLocaleTimeString() : '—';
-  $('#st-pending').textContent = String(r.pending ?? 0);
-  $('#st-agent').textContent = r.agentOnline ? '🟢' : '🔴';
-};
-
-$('#unpair').onclick = async () => {
-  if (!confirm('Pairing বাতিল করবেন?')) return;
-  await send({ type: 'unpair' });
-  render();
-};
-
-render();
+load();

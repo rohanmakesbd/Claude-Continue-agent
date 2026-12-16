@@ -7,21 +7,30 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/db.js && node --check src/security.js && node --check src/relay.js && node --check src/decisions.js && node --check src/devices.js && node --check src/push.js && node --check src/audit.js && node --check src/routes-owner.js && node --check src/routes-device.js && node --check shared/contract.js && node --check local-agent/index.js && node --check local-agent/relay-client.js && node --check local-agent/state.js && node --check local-agent/pair.js && node --check integration/claude-code/managed-session.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/risk.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check integration/claude-code/adapters/mock.js && node --check integration/claude-code/adapters/sdk.js && node --check integration/claude-code/adapters/cli.js && node --check public/app.js && node --check public/sw.js && node --check desktop-ui/app.js && node --check extension/popup.js && node --check extension/background.js"
+    "check": "node --check src/server.js && node --check src/control-plane.js && node --check src/relay.js && node --check src/auto-continue.js && node --check src/push.js && node --check src/device-security.js && node --check src/security.js && node --check src/config.js && node --check src/db.js && node --check shared/protocol.js && node --check shared/risk.js && node --check public/app.js && node --check public/sw.js && node --check desktop-ui/app.js && node --check local-agent/main.js && node --check local-agent/local-api.js && node --check local-agent/session-controller.js && node --check local-agent/sdk-adapter.js && node --check local-agent/store.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/hooks-manager.js && node --check integration/claude-code/receiver-bridge.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/background.js && node --check extension/heuristics.js && node --check extension/popup.js",
+    "agent": "node local-agent/main.js run",
+    "agent:pair": "node local-agent/main.js pair",
+    "check:all": "npm run check && node --test",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --bundles nsis",
+    "bundle:agent": "node scripts/bundle-agent-local.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.348",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.6.2",
     "pg": "^8.16.3",
-    "web-push": "^4.0.0",
+    "pg-mem": "^3.0.14",
+    "qrcode": "^1.5.4",
+    "web-push": "^3.6.7",
     "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.1"
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
   }
 }

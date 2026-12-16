@@ -8,3 +8,5 @@ data/
 *.sqlite-shm
 *.sqlite-wal
 tauri.updater.json
+build/
+src-tauri/bin/
