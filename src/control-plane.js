@@ -135,11 +135,14 @@ export class ControlPlane {
 
   presentSession(row) {
     if (!row) return null;
+    const meta = jsonValue(row.meta, {});
     return {
       id: row.id,
       deviceId: row.device_id,
       accountId: row.account_id,
       claudeSessionId: row.claude_session_id,
+      rccSessionId: typeof meta.rccSessionId === 'string' ? meta.rccSessionId : null,
+      managed: Boolean(meta.managed),
       title: row.title,
       project: row.project,
       cwd: row.cwd,
@@ -614,7 +617,7 @@ export class ControlPlane {
     // what it may change.
     void deviceId;
     const scoped = false;
-    const [accounts, sessions, agents, questions, permissions, notifications, usage, jobs, devices, rules, settings] = await Promise.all([
+    const [accounts, sessions, agents, questions, permissions, notifications, usage, jobs, devices, rules, settings, websiteRows] = await Promise.all([
       this.pool.query('SELECT * FROM accounts ORDER BY created_at'),
       this.pool.query('SELECT * FROM rcc_claude_sessions ORDER BY updated_at DESC'),
       this.pool.query('SELECT * FROM rcc_agent_state ORDER BY last_seen_at DESC NULLS LAST'),
@@ -625,7 +628,8 @@ export class ControlPlane {
       this.pool.query('SELECT * FROM rcc_resume_jobs ORDER BY created_at DESC LIMIT 50'),
       this.pool.query('SELECT id,name,kind,agent,created_at,last_seen_at,revoked_at FROM rcc_devices ORDER BY created_at DESC'),
       this.pool.query('SELECT * FROM rcc_permission_rules ORDER BY created_at'),
-      this.autoContinueSettings()
+      this.autoContinueSettings(),
+      this.pool.query('SELECT * FROM rcc_website_observations ORDER BY created_at DESC LIMIT 20').catch(() => ({ rows: [] }))
     ]);
     void scoped;
     return {
@@ -656,7 +660,10 @@ export class ControlPlane {
         behavior: row.behavior, risk: row.risk, note: row.note, createdAt: row.created_at
       })),
       autoContinue: settings,
-      pushPublicKey: this.push?.publicKey() || ''
+      pushPublicKey: this.push?.publicKey() || '',
+      websiteObservations: (websiteRows?.rows || []).map(row => ({
+        id: row.id, accountId: row.account_id, profileId: row.profile_id, state: row.state, createdAt: row.created_at
+      }))
     };
   }
 

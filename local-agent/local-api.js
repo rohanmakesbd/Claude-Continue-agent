@@ -18,7 +18,7 @@ const MAX_BODY = 1024 * 1024;
 // any state-changing request that carries a non-loopback Origin (DNS rebinding
 // protection). The optional RCC_LOCAL_TOKEN adds a shared-secret header.
 export class LocalApiServer {
-  constructor({ agent, port = 47631, host = '127.0.0.1', token = '', uiRoot, bridgeTimeoutMs = 300000, fetchImpl = globalThis.fetch, logger = () => {} }) {
+  constructor({ agent, port = 47631, host = '127.0.0.1', token = '', uiRoot, bridgeTimeoutMs = (Number(process.env.RCC_BRIDGE_TIMEOUT) || 300) * 1000, fetchImpl = globalThis.fetch, logger = () => {} }) {
     this.agent = agent;
     this.port = port;
     this.host = host;
@@ -34,7 +34,10 @@ export class LocalApiServer {
   allowedHost(hostHeader) {
     if (!hostHeader) return false;
     const host = hostHeader.toLowerCase();
-    return host === `127.0.0.1:${this.port}` || host === `localhost:${this.port}` || host === '127.0.0.1' || host === 'localhost' || host.endsWith(`:${this.port}`);
+    // Only loopback hostnames are accepted. A Host like evil.example.com:47631
+    // must fail (DNS rebinding), and IPv6 loopback [::1] is tolerated.
+    return host === `127.0.0.1:${this.port}` || host === `localhost:${this.port}` || host === '127.0.0.1' || host === 'localhost'
+      || host === `[::1]:${this.port}` || host === '[::1]';
   }
 
   allowedOrigin(origin) {
@@ -84,11 +87,12 @@ export class LocalApiServer {
   }
 
   #json(res, status, data) {
+    const body = Buffer.from(JSON.stringify(data ?? null), 'utf8');
     res.writeHead(status, {
-      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Type': 'application/json; charset=utf-8', 'Content-Length': body.length, 'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'
     });
-    res.end(JSON.stringify(data));
+    res.end(body);
   }
 
   #tokenOk(req) {
@@ -208,12 +212,25 @@ export class LocalApiServer {
     let stat;
     try { stat = statSync(filePath); } catch { return this.#json(res, 404, { error: 'Not found' }); }
     if (!stat.isFile()) return this.#json(res, 404, { error: 'Not found' });
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME[extname(filePath).toLowerCase()] || 'application/octet-stream',
-      'Content-Length': stat.size, 'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-    });
+    };
+    // The desktop UI is same-origin with the loopback API; inject the local
+    // token as a meta tag so the page can authenticate its fetches. Cross-origin
+    // pages cannot read this response (no CORS headers) and the Host check
+    // blocks DNS rebinding.
+    if (extname(filePath).toLowerCase() === '.html' && this.token) {
+      let html = readFileProxy(filePath, 'utf8');
+      const meta = `<meta name="rcc-local-token" content="${String(this.token).replace(/[^A-Za-z0-9_-]/g, '')}">`;
+      html = html.replace('</head>', `${meta}\n</head>`);
+      const body = Buffer.from(html, 'utf8');
+      res.writeHead(200, { ...headers, 'Content-Length': body.length });
+      res.end(body);
+      return;
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': stat.size });
     createReadStream(filePath).pipe(res);
   }
 
@@ -417,4 +434,4 @@ export class LocalApiServer {
 function requireNodeFs() {
   return { createReadStream: (file) => createReadStreamProxy(file), statSync: (file) => statSyncProxy(file) };
 }
-import { createReadStream as createReadStreamProxy, statSync as statSyncProxy } from 'node:fs';
+import { createReadStream as createReadStreamProxy, statSync as statSyncProxy, readFileSync as readFileProxy } from 'node:fs';

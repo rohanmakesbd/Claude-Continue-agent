@@ -110,8 +110,8 @@ export function resolveHookOutput(request, result) {
   return null;
 }
 
-async function main() {
-  const accountId = process.argv[2];
+async function main(argv = process.argv.slice(2)) {
+  const accountId = argv[0];
   const timeoutSeconds = bridgeTimeoutSeconds();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId || '')) return;
   const raw = await readStdin().catch(() => null);
@@ -157,7 +157,13 @@ async function main() {
   // additionalContext; nothing else to print here.
 }
 
+// Exported so the bundled SEA agent can act as the hook entry point
+// (`rcc-agent hook-bridge <accountId>`).
+export async function runBridgeCli(argv = process.argv.slice(2)) {
+  return main(argv).catch(() => { /* fail-open: never block Claude */ }).finally(() => { process.exitCode = 0; });
+}
+
 const isDirectRun = process.argv[1] && /receiver-bridge\.js$/.test(process.argv[1]);
 if (isDirectRun) {
-  main().catch(() => { /* fail-open: never block Claude */ }).finally(() => { process.exitCode = 0; });
+  runBridgeCli(process.argv.slice(2));
 }

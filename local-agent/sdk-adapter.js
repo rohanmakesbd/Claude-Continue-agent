@@ -3,13 +3,19 @@
 // defensive: the SDK surface is treated as an external contract.
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { buildAskUserQuestionInput, sanitizeQuestions } from '../shared/protocol.js';
 
 // Loads @anthropic-ai/claude-agent-sdk from the regular node_modules or the
 // bundled path used by the Windows agent distribution. Returns null when the
 // SDK is not installed; callers report availability honestly.
 export async function loadAgentSdk({ roots = [] } = {}) {
+  // Also look next to the running executable/agent bundle: a desktop install may
+  // ship the SDK in a sibling node_modules (packaged app) rather than in the CWD.
+  try {
+    const exeDir = dirname(process.execPath);
+    for (const candidate of [join(exeDir, 'node_modules'), join(exeDir, '..', 'node_modules'), join(exeDir, '..', 'resources', 'node_modules')]) roots = [...roots, candidate];
+  } catch { /* ignore */ }
   const candidates = ['@anthropic-ai/claude-agent-sdk', ...roots.map(root => join(root, 'node_modules', '@anthropic-ai', 'claude-agent-sdk'))];
   for (const candidate of candidates) {
     if (candidate.startsWith('/') || /^[A-Za-z]:/.test(candidate)) {

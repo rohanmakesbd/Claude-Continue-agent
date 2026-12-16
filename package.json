@@ -1,13 +1,18 @@
 {
   "name": "rohan-claude-control-center",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
-    "check": "node --check src/server.js && node --check src/device-security.js && node --check public/app.js && node --check public/sw.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/popup.js && node --check desktop-ui/app.js"
+    "check": "node --check src/server.js && node --check src/control-plane.js && node --check src/relay.js && node --check src/auto-continue.js && node --check src/push.js && node --check src/device-security.js && node --check src/security.js && node --check src/config.js && node --check src/db.js && node --check shared/protocol.js && node --check shared/risk.js && node --check public/app.js && node --check public/sw.js && node --check desktop-ui/app.js && node --check local-agent/main.js && node --check local-agent/local-api.js && node --check local-agent/session-controller.js && node --check local-agent/sdk-adapter.js && node --check local-agent/store.js && node --check integration/claude-code/hooks.js && node --check integration/claude-code/hooks-manager.js && node --check integration/claude-code/receiver-bridge.js && node --check integration/claude-code/auto-continue.js && node --check integration/claude-code/manage.js && node --check integration/claude-code/receive.js && node --check extension/background.js && node --check extension/heuristics.js && node --check extension/popup.js",
+    "agent": "node local-agent/main.js run",
+    "agent:pair": "node local-agent/main.js pair",
+    "check:all": "npm run check && node --test",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --bundles nsis"
   },
   "engines": {
     "node": ">=22"
@@ -23,6 +28,8 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.1"
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.28.2",
+    "postject": "^1.0.0-alpha.6"
   }
 }

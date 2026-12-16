@@ -32,7 +32,7 @@ export async function applyMigrations(pool) {
   if (!tables.rowCount) {
     await pool.query('CREATE TABLE rcc_schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
   }
-  for (const file of ['001_initial.sql', '002_devices.sql', '003_relay.sql']) {
+  for (const file of ['001_initial.sql', '002_devices.sql', '003_relay.sql', '004_account_secrets.sql']) {
     const sql = await readFile(join(process.cwd(), 'migrations', file), 'utf8');
     await pool.query(sql);
     await pool.query('INSERT INTO rcc_schema_migrations (name) VALUES ($1)', [file]);

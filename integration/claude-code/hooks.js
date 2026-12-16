@@ -22,8 +22,14 @@ const QUOTA_NOTIFICATIONS = new Set([
 ]);
 const safePath = /^[A-Za-z0-9_ .:\\/\-]+$/;
 
-export function commandFor(nodePath, receiverPath, accountId) {
+export function commandFor(nodePath, receiverPath, accountId, mode = '') {
   if (!safePath.test(nodePath) || !safePath.test(receiverPath) || !UUID.test(accountId)) throw new Error('Unsafe executable path or account ID');
+  // A bundled single-executable agent passes `mode` ('hook-observer' or
+  // 'hook-bridge') as the argument before the account UUID.
+  if (mode) {
+    if (!/^[a-z-]{1,32}$/.test(mode)) throw new Error('Unsafe hook mode');
+    return `"${nodePath}" ${mode} ${accountId}`;
+  }
   return `"${nodePath}" "${receiverPath}" ${accountId}`;
 }
 

@@ -15,13 +15,27 @@ export function defaultSettingsPath() {
   return join(homedir(), '.claude', 'settings.json');
 }
 
-export function observerCommand(accountId, { nodePath = process.execPath } = {}) {
+// In the bundled single-executable agent (`rcc-agent.exe`, SEA build) the hook
+// entry points are subcommands of the same executable instead of node scripts.
+function bundledAgentPath() {
+  if (process.env.RCC_BUNDLED_AGENT && /^[\w:./\\ -]{1,400}$/.test(process.env.RCC_BUNDLED_AGENT)) return process.env.RCC_BUNDLED_AGENT;
+  try {
+    if (process.pkg) return process.execPath;
+  } catch { /* ignore */ }
+  return null;
+}
+
+export function observerCommand(accountId, { nodePath = process.execPath, bundled = null } = {}) {
   if (!UUID_RE.test(accountId || '')) throw new Error('A valid account UUID is required');
+  const bundledPath = bundled || bundledAgentPath();
+  if (bundledPath) return commandFor(bundledPath, bundledPath, accountId, 'hook-observer');
   return commandFor(nodePath, fileURLToPath(new URL('./receive.js', import.meta.url)), accountId);
 }
 
-export function bridgeCommand(accountId, { nodePath = process.execPath } = {}) {
+export function bridgeCommand(accountId, { nodePath = process.execPath, bundled = null } = {}) {
   if (!UUID_RE.test(accountId || '')) throw new Error('A valid account UUID is required');
+  const bundledPath = bundled || bundledAgentPath();
+  if (bundledPath) return commandFor(bundledPath, bundledPath, accountId, 'hook-bridge');
   return commandFor(nodePath, fileURLToPath(new URL('./receiver-bridge.js', import.meta.url)), accountId);
 }
 

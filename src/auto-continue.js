@@ -53,9 +53,42 @@ export class AutoContinueEngine {
     return q.rowCount + p.rowCount;
   }
 
+  // Verifies previously delivered resume attempts: a session that reaches
+  // running/completed after the resume is 'verified'; a session that is still
+  // limited is marked failed so it is never retried blindly.
+  async verifySentJobs() {
+    const cutoff = new Date(this.now() - 60000).toISOString();
+    const sent = await this.pool.query(
+      "SELECT * FROM rcc_resume_jobs WHERE state='sent' AND updated_at <= $1 LIMIT 50", [cutoff]
+    );
+    let verified = 0; let failed = 0;
+    for (const job of sent.rows) {
+      const session = await this.pool.query(
+        'SELECT status FROM rcc_claude_sessions WHERE device_id=$1 AND claude_session_id=$2',
+        [job.device_id, job.claude_session_id]
+      );
+      const status = session.rows[0]?.status;
+      if (status === 'running' || status === 'completed' || status === 'stopped') {
+        await this.pool.query("UPDATE rcc_resume_jobs SET state='verified', note='session resumed', updated_at=now() WHERE id=$1", [job.id]);
+        verified += 1;
+      } else if (status === 'limited') {
+        await this.pool.query("UPDATE rcc_resume_jobs SET state='failed', note='still limited after resume', updated_at=now() WHERE id=$1", [job.id]);
+        await this.controlPlane.createNotification({
+          deviceId: job.device_id, accountId: job.account_id, kind: 'usage',
+          title: 'Auto-continue did not clear the limit',
+          body: 'The session is still usage-limited after the resume attempt. No further retries for this reset window.',
+          data: { jobId: job.id }
+        });
+        failed += 1;
+      }
+    }
+    return { verified, failed };
+  }
+
   async runDueJobs() {
+    const verification = await this.verifySentJobs();
     const settings = await this.controlPlane.autoContinueSettings();
-    if (settings.enabled === false) return { sent: 0, skippedDisabled: true };
+    if (settings.enabled === false) return { sent: 0, skippedDisabled: true, ...verification };
     const due = await this.pool.query(
       "SELECT * FROM rcc_resume_jobs WHERE state='pending' AND scheduled_for<=now() ORDER BY scheduled_for LIMIT 20"
     );
@@ -90,7 +123,9 @@ export class AutoContinueEngine {
       }, { timeoutMs: 30000 });
       if (response.ok) {
         await this.pool.query("UPDATE rcc_resume_jobs SET state='sent', attempts=attempts+1, note='resume delivered', updated_at=now() WHERE id=$1", [job.id]);
-        await this.pool.query("UPDATE rcc_claude_sessions SET status='running', updated_at=now() WHERE device_id=$1 AND claude_session_id=$2", [job.device_id, job.claude_session_id]);
+        // The session keeps its 'limited' status until the agent reports that
+        // it actually resumed, so verifySentJobs can distinguish a real resume
+        // from a limit that is still in force.
         await this.controlPlane.createNotification({
           deviceId: job.device_id, accountId: job.account_id, kind: 'usage',
           title: 'Auto-continued session', body: 'Reset time passed; RCC resumed the session.', data: { jobId: job.id }
@@ -107,6 +142,6 @@ export class AutoContinueEngine {
         failed += 1;
       }
     }
-    return { sent, failed, skipped };
+    return { sent, failed, skipped, ...verification };
   }
 }

@@ -16,7 +16,7 @@ import { LocalApiServer } from './local-api.js';
 import { diagnoseHooks, installHooksForAccount, removeHooksForAccount, defaultSettingsPath } from '../integration/claude-code/hooks-manager.js';
 import { isUuid, isSafeId } from '../shared/protocol.js';
 
-const VERSION = '0.5.0';
+const VERSION = '1.0.0';
 const AGENT_NAME = 'rcc-local-agent';
 const RECONNECT_MIN = 500;
 const RECONNECT_MAX = 30000;
@@ -259,7 +259,9 @@ export class LocalAgent extends EventEmitter {
       return;
     }
     const wsUrl = `${this.backendUrl.replace(/^http/, 'ws')}/ws?ticket=${encodeURIComponent(ticket)}`;
-    const WSImpl = this.WebSocketImpl || (await import('ws')).default || (await import('ws')).WebSocket;
+    const WSImpl = this.WebSocketImpl
+      || await import('ws').then(mod => mod.default || mod.WebSocket).catch(() => null)
+      || globalThis.WebSocket;
     const ws = new WSImpl(wsUrl);
     this.ws = ws;
     let opened = false;
@@ -760,6 +762,16 @@ function parseArgs(argv) {
 
 async function runCli() {
   const { command = 'run', flags, positional } = parseArgs(process.argv.slice(2));
+  // Hook entry points used when the agent is packaged as a single executable
+  // (Claude Code hooks then call `rcc-agent hook-bridge <accountId>`).
+  if (command === 'hook-observer' || command === 'hook-bridge') {
+    const { runObserverCli } = await import('../integration/claude-code/receive.js');
+    const { runBridgeCli } = await import('../integration/claude-code/receiver-bridge.js');
+    if (command === 'hook-observer') await runObserverCli(positional);
+    else await runBridgeCli(positional);
+    process.exitCode = 0;
+    return;
+  }
   if (command === '--help' || command === 'help') {
     console.log(`RCC local agent ${VERSION}
 
@@ -773,9 +785,16 @@ and expire after five minutes.`);
     return;
   }
   const store = new AgentStore({ dir: flags['state-dir'] || defaultStateDir() });
+  // When packaged as a single executable the hooks point at this binary.
+  if (!process.env.RCC_BUNDLED_AGENT && import.meta.url === 'file:///rcc/') {
+    process.env.RCC_BUNDLED_AGENT = process.execPath;
+  }
   const agent = new LocalAgent({
     backendUrl: flags.backend || defaultBackendUrl(),
     store,
+    localApiPort: Number(flags['bridge-port'] || process.env.RCC_BRIDGE_PORT) || 47631,
+    localToken: flags['local-token'] || process.env.RCC_LOCAL_TOKEN || '',
+    hookSettingsPath: flags['settings-path'] || undefined,
     logger: message => console.log(`[${new Date().toISOString()}] ${message}`)
   });
   await agent.loadState();
@@ -812,6 +831,10 @@ and expire after five minutes.`);
   console.log(`RCC local agent ${VERSION} running -> ${agent.backendUrl} (device ${agent.deviceId})`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Direct CLI invocation OR single-executable (SEA) build where argv[1] is the
+// executable itself and import.meta.url is a synthetic file:///rcc/ URL.
+const isSeaLiteral = import.meta.url === 'file:///rcc/';
+const isDirectCli = isSeaLiteral || (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href);
+if (isDirectCli && process.argv[1]) {
   runCli().catch(error => { console.error(`RCC agent error: ${error.message}`); process.exit(1); });
 }

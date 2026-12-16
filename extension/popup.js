@@ -1,41 +1,50 @@
-'use strict';
+// RCC Claude Website Adapter popup.
+import { buildObservation, HEURISTIC_VERSION } from './heuristics.js';
+
 const $ = selector => document.querySelector(selector);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-async function loadProfile() {
-  const stored = await chrome.storage.local.get(['profileId','accountName','accountId']);
-  const profileId = stored.profileId || crypto.randomUUID();
-  await chrome.storage.local.set({ profileId });
-  $('#account-name').value = stored.accountName || '';
+const SECRET = /^[A-Za-z0-9_-]{40,64}$/;
+
+async function load() {
+  const stored = await chrome.storage.local.get(['backendUrl', 'accountId', 'extensionSecret', 'monitoring', 'lastObservation']);
+  $('#backend-url').value = stored.backendUrl || '';
   $('#account-id').value = stored.accountId || '';
-  $('#profile-status').textContent = stored.accountName ? `Selected locally: ${stored.accountName}` : 'No RCC account selected';
-  $('#profile-id').textContent = `This Chrome profile ID: ${profileId}`;
+  $('#extension-secret').value = stored.extensionSecret || '';
+  $('#monitoring').checked = stored.monitoring !== false;
+  if (stored.lastObservation) {
+    const o = stored.lastObservation;
+    $('#result').textContent = `Last classification: ${o.state} (${o.reason || 'no detail'})${o.sentAt ? ` · sent ${new Date(o.sentAt).toLocaleTimeString()}` : o.error ? ` · not sent: ${o.error}` : ''}`;
+  }
+  $('#status').textContent = 'Settings loaded locally. Nothing is sent until you configure a backend and secret.';
 }
-$('#save-profile').addEventListener('click', async () => {
-  const accountName = $('#account-name').value.trim();
+
+$('#save').addEventListener('click', async () => {
+  const backendUrl = $('#backend-url').value.trim().replace(/\/+$/, '');
   const accountId = $('#account-id').value.trim();
-  if (accountId && !UUID.test(accountId)) { $('#profile-status').textContent = 'Invalid account ID; use a valid UUID or leave blank.'; return; }
-  await chrome.storage.local.set({ accountName, accountId });
-  $('#profile-status').textContent = accountName ? `Saved locally: ${accountName}` : 'Local account selection cleared';
+  const extensionSecret = $('#extension-secret').value.trim();
+  const monitoring = $('#monitoring').checked;
+  if (backendUrl && !/^https?:\/\//.test(backendUrl)) { $('#status').textContent = 'Backend URL must start with http:// or https://'; return; }
+  if (accountId && !UUID.test(accountId)) { $('#status').textContent = 'Account ID must be a valid UUID or empty.'; return; }
+  if (extensionSecret && !SECRET.test(extensionSecret)) { $('#status').textContent = 'Extension secret looks invalid (expected 40–64 URL-safe characters).'; return; }
+  await chrome.storage.local.set({ backendUrl, accountId, extensionSecret, monitoring });
+  $('#status').textContent = 'Saved. ' + (backendUrl && accountId && extensionSecret ? (monitoring ? 'Monitoring is active.' : 'Monitoring is off — use the button below to send a single observation.') : 'Complete all three fields to enable sending.');
 });
-$('#inspect').addEventListener('click', async () => {
+
+$('#observe').addEventListener('click', async () => {
   const result = $('#result');
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let url;
+  try { url = new URL(tab.url); } catch { result.textContent = 'Open https://claude.ai first.'; return; }
+  if (url.protocol !== 'https:' || url.hostname !== 'claude.ai') { result.textContent = 'This tab is not claude.ai — open Claude and try again.'; return; }
+  result.textContent = 'Classifying…';
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const url = new URL(tab.url);
-    if (url.protocol !== 'https:' || url.hostname !== 'claude.ai') { result.textContent = 'Open https://claude.ai first.'; return; }
-    const [{ result: observed }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
-      // Rendered text only. The value stays in this tab and is never transmitted.
-      const text = document.body?.innerText || '';
-      const possibleLimit = /(?:usage limit|message limit|rate limit|limit reached|out of (?:messages|usage))/i.test(text);
-      const questionVisible = Boolean(document.querySelector('[role="dialog"] [role="radio"], [role="dialog"] button[aria-pressed], [data-testid*="question"]'));
-      const waitingVisible = Boolean(document.querySelector('button[aria-label*="Stop" i], button[title*="Stop" i]'));
-      return { possibleLimit, questionVisible, waitingVisible };
-    } });
-    const findings = [];
-    findings.push(observed.possibleLimit ? 'Possible usage-limit text (unverified)' : 'No recognizable usage-limit text; quota state unknown');
-    if (observed.questionVisible) findings.push('Question-like controls visible; verify manually');
-    if (observed.waitingVisible) findings.push('Generation-control indicator found; activity is not confirmed');
-    result.textContent = findings.join(' · ');
-  } catch { result.textContent = 'Unable to inspect. Reload Claude and try again.'; }
+    const response = await chrome.runtime.sendMessage({ type: 'rcc:observe-now' });
+    if (!response) { result.textContent = 'No response from the background worker.'; return; }
+    if (response.ok) result.textContent = 'Observation sent to your RCC backend.';
+    else result.textContent = `Not sent: ${response.error || 'unknown error'}`;
+    const stored = await chrome.storage.local.get(['lastObservation']);
+    if (stored.lastObservation) result.textContent += ` (${stored.lastObservation.state}: ${stored.lastObservation.reason})`;
+  } catch (error) { result.textContent = `Failed: ${String(error.message || error)}`; }
 });
-loadProfile().catch(() => { $('#profile-status').textContent = 'Unable to load local extension storage.'; });
+
+load();
