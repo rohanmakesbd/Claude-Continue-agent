@@ -30,15 +30,15 @@ docker compose exec app node src/server.js --migrate
 
 কম্পিউটারে `http://localhost:3000` খুলে RCC_PASSWORD দিয়ে প্রবেশ করুন। অ্যাকাউন্ট যোগ করার পরে সেশন যোগ করুন এবং অবস্থা ম্যানুয়ালি পরিবর্তন করুন। অ্যাকাউন্ট মুছলে তার সব ট্র্যাক করা সেশন মুছে যাবে। বন্ধ করতে `docker compose down`; ডেটা ভলিউম রয়ে যাবে। `docker compose down -v` ডেটা মুছে ফেলে।
 
-এই সেটআপ শুধু localhost-এ bind করে; ফোন থেকে বা বাইরের নেটওয়ার্ক থেকে নিরাপদ প্রবেশ, device pairing, এবং TLS এখনো বাস্তবায়িত নয়। পাসওয়ার্ড/প্রকল্পে সংবেদনশীল তথ্য লিখবেন না। ব্রাউজার সেশন সার্ভার রিস্টার্টে শেষ হয়।
+এই সেটআপ শুধু localhost-এ bind করে; ইন্টারনেট থেকে নিরাপদ প্রবেশ, TLS, এবং relay/WebSocket এখনো বাস্তবায়িত নয়। Owner UI-তে পাঁচ মিনিটের একবার-ব্যবহারযোগ্য device pairing code, per-device short-lived access token, rotated refresh token এবং revocation আছে; তবে paired device এখনও read-only এবং desktop agent/remote control-এর সঙ্গে সংযুক্ত নয়। ফোনে claim করতে আগে RCC-তে sign in করুন, trusted device থেকে code তৈরি করুন, তারপর ফোনে code claim করুন। পাসওয়ার্ড/প্রকল্পে সংবেদনশীল তথ্য লিখবেন না। Owner browser sessions এখনও process-local এবং সার্ভার restart-এ শেষ হয়।
 
 ### অনুপস্থিত বৈশিষ্ট্য ও সীমাবদ্ধতা
 
 - পরীক্ষাহীন Tauri ডেস্কটপ শেলের সোর্সে tray, startup ও স্থানীয় SQLite সেটিংস আছে। এটি কার্যকর local Claude agent নয়। কোনো EXE/release তৈরি বা যাচাই করা হয়নি; স্বাক্ষরিত updater নেই।
 - ঐচ্ছিক Claude Code hook সরঞ্জাম শুধু স্থানীয় ফাইলে সীমিত metadata লিখে; এটি ড্যাশবোর্ডে যুক্ত নয় এবং বাস্তব Claude দিয়ে পরীক্ষিত নয়। Chrome extension কেবল বোতাম চাপলে দৃশ্যমান পৃষ্ঠায় সম্ভাব্য limit লেখার diagnostic দেখায়; account connection নয়। Claude Desktop/VS Code-এর স্বতন্ত্র adapter এবং প্রশ্ন/permission গ্রহণ বা উত্তর পাঠানো নেই।
-- Auto-continue, push notification, relay, WebSocket, device pairing ও revocation নেই। Model/effort control নেই। একটি মৌলিক PWA manifest ও static-asset service worker আছে; installability Android-এ পরীক্ষা করা হয়নি।
+- Device pairing/revocation APIs and owner UI exist, but paired devices are read-only; no desktop relay client, WebSocket, push notification, remote question/permission control, or remote command delivery exists. Auto-continue is not executed; the quota helper only classifies events. Model/effort control নেই। PWA-র manifest/service worker আছে; installability Android-এ পরীক্ষা করা হয়নি।
 - বাংলা কেবল ইন্টারফেসের কিছু অংশে আছে; সম্পূর্ণ অনুবাদ নেই। ডেটা export, সম্পূর্ণ audit history ও automated cleanup নেই।
-- এই সংস্করণে একটিমাত্র ভাগ করা সার্ভার পাসওয়ার্ড; refresh token, MFA, per-device পরিচয় ও বহুব্যবহারকারী বিচ্ছিন্নতা নেই। Production security review করা হয়নি।
+- এই সংস্করণে একটিমাত্র ভাগ করা সার্ভার পাসওয়ার্ড; MFA ও বহুব্যবহারকারী বিচ্ছিন্নতা নেই। Device token ও refresh rotation pairing-এর জন্য আছে, কিন্তু production security review করা হয়নি।
 
 ## English technical notes
 

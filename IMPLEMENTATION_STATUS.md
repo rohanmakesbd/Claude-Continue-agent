@@ -16,8 +16,9 @@ This is a delivery checklist and an explicit boundary against overclaiming. Vers
 
 ## Not implemented / not acceptance-tested
 
-- [ ] A continuously running local desktop agent, event forwarding, authenticated relay client, WebSocket server/relay, pairing, mobile authentication, device revocation, or account/session remote routing.
-- [ ] Server-side persistent user/device auth, refresh-token rotation, PostgreSQL production schema beyond the current manual tracker, event/question/permission APIs, audit system, push subscriptions or Web Push delivery.
+- [ ] A continuously running local desktop agent, event forwarding, authenticated desktop relay client, WebSocket server/relay, or remote session control. Device pairing/revocation exists but paired devices are read-only and do not connect to an agent.
+- [x] One-time device pairing codes (five-minute expiry), hashed token storage, short-lived access tokens, refresh rotation, owner listing and revocation, and device audit records are implemented in the backend/PWA. Paired devices are deliberately read-only in this build.
+- [ ] Multi-user identity, WebSocket relay, event/question/permission APIs, push subscriptions or Web Push delivery. Device pairing does not yet connect a Windows agent or deliver remote actions.
 - [ ] Interactive Claude Code question/permission control, deferred-tool response, MCP elicitation reply, risk policy, approval audit, and safe remote answer delivery. Current hooks observe only and do not return decisions.
 - [ ] Auto-continue execution, reset verification, retries/cooldowns, real session resumption, Website recovery, or real quota event delivery to the UI. The quota helper is policy-only.
 - [ ] Official Agent SDK integration, Claude Code managed-session lifecycle, model/effort mutation, Website control, Desktop control, Chrome-to-agent communications, or Claude account authentication.
