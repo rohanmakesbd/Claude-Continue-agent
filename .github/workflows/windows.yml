@@ -47,6 +47,22 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 90
+      - name: Download and verify raw EXE artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: Rohan-Claude-Control-Center-Setup.exe
+          path: verified-artifact
+          skip-decompress: true
+      - name: Verify downloaded installer matches build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $original = 'dist-installer/Rohan-Claude-Control-Center-Setup.exe'
+          $downloaded = 'verified-artifact/Rohan-Claude-Control-Center-Setup.exe'
+          if (-not (Test-Path -LiteralPath $downloaded -PathType Leaf)) { throw 'Raw EXE artifact not found.' }
+          if ((Get-FileHash -Algorithm SHA256 -LiteralPath $original).Hash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $downloaded).Hash) {
+            throw 'Downloaded artifact does not match the installer.'
+          }
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: windows
