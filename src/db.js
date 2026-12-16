@@ -1,10 +1,31 @@
 import pg from 'pg';
+import { newDb as pgMemNewDb, DataType as pgMemDataType } from 'pg-mem';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// DATABASE_URL=mem://rcc gives an in-memory pg-mem database for development
+// and previews on machines without PostgreSQL. Production must use a real
+// postgres:// URL — data in mem:// is lost when the process exits.
 export function createPool(connectionString) {
+  if (typeof connectionString === 'string' && connectionString.startsWith('mem://')) {
+    return createMemPool();
+  }
   return new pg.Pool({ connectionString });
+}
+
+function createMemPool() {
+  const db = pgMemNewDb({ autoCreateForeignKeyIndices: true });
+  // Same shims as the test-suite (pg-mem lacks these PostgreSQL functions).
+  db.public.registerFunction({
+    name: 'length', args: [pgMemDataType.text], returns: pgMemDataType.int,
+    implementation: value => (value === null || value === undefined ? null : String(value).length),
+  });
+  db.public.registerFunction({
+    name: 'length', args: [pgMemDataType.regclass], returns: pgMemDataType.int, implementation: () => 1, impure: true,
+  });
+  const { Pool } = db.adapters.createPg();
+  return new Pool();
 }
 
 const MIGRATION_RE = /^\d+_[a-z0-9_-]+\.sql$/i;

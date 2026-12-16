@@ -521,6 +521,11 @@ export async function startServer({ pool, config = createConfig(), logger = true
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const config = createConfig();
   const pool = createPool(config.DATABASE_URL);
+  // mem:// databases are per-process and empty on every boot, so apply the
+  // schema automatically; real PostgreSQL is migrated explicitly via --migrate.
+  if (config.DATABASE_URL.startsWith('mem://') && !process.argv.includes('--migrate')) {
+    await runMigrations(pool, undefined, m => console.log(m));
+  }
   if (process.argv.includes('--migrate')) {
     const applied = await runMigrations(pool, undefined, m => console.log(m));
     console.log(applied.length ? `Applied ${applied.length} migration(s).` : 'No pending migrations.');
