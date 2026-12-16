@@ -58,7 +58,7 @@ npm run check
 npm test
 ```
 
-The migration is idempotent for the initial schema, but there is no versioned migration runner yet. `/health` returns 503 if PostgreSQL is unavailable. `PUBLIC_ORIGIN` must be an exact HTTPS origin, except localhost HTTP is accepted. This is not a complete deployment security design; do not expose it publicly. The service trusts no proxy headers, and the in-memory rate limit/session store is not suitable for a replicated service.
+`node src/server.js --migrate` applies sorted numbered SQL files on each invocation. The current migrations are idempotent, but there is no migration-version ledger yet. `/health` returns 503 if PostgreSQL is unavailable. `PUBLIC_ORIGIN` must be an exact HTTPS origin, except localhost HTTP is accepted. This is not a complete deployment security design; do not expose it publicly. The service trusts no proxy headers, and the in-memory rate limit/session store is not suitable for a replicated service.
 
 ### Verification and releases
 
