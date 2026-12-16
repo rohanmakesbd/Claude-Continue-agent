@@ -4,6 +4,13 @@
 
 এটি সম্পূর্ণ রিমোট কন্ট্রোল পণ্য নয়। বর্তমানে একটি স্ব-হোস্টেড, এক-ব্যবহারকারীর ম্যানুয়াল অ্যাকাউন্ট ও সেশন তালিকা আছে। অ্যাকাউন্টের নাম, প্ল্যাটফর্ম, সেশনের নাম, প্রকল্প ও অবস্থা নিজে লিখতে হয়। এই তথ্য Claude থেকে আসে না। কোনো Claude অ্যাকাউন্টে লগইন করা হয় না এবং কোনো নির্দেশ পাঠানো হয় না। **ইন্টারনেটে উন্মুক্ত করবেন না; উৎপাদন ব্যবহারের জন্য প্রস্তুত নয়।**
 
+### Windows EXE ডাউনলোড
+
+- [সর্বশেষ Release থেকে সরাসরি EXE ডাউনলোড করুন](https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest/download/Rohan-Claude-Control-Center-Setup.exe) অথবা [Latest Release](https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest) খুলে Assets থেকে একই ফাইল নিন। সফল stable release প্রকাশ না হওয়া পর্যন্ত লিংকটি কাজ করবে না।
+- Actions থেকে: GitHub → **Actions** → **Windows desktop build** → সর্বশেষ সফল run → **Artifacts** → `Rohan-Claude-Control-Center-Setup.exe` নির্বাচন করুন। নতুন workflow-এর artifact সরাসরি EXE, ZIP নয়; GitHub-এ সাইন ইন এবং উপযুক্ত access লাগতে পারে। Artifact ৯০ দিন রাখা হয় (repository নীতিতে কম হতে পারে)। পুরোনো run-গুলির artifact ZIP হতে পারে।
+
+ডেস্কটপ শেলটি পরীক্ষামূলক ও অসম্পূর্ণ; এটি পূর্ণ RCC বা Claude remote control নয়।
+
 ### চালু করা (Docker Compose)
 
 Docker এবং Compose ইনস্টল করুন। রিপোজিটরির রুটে `.env` তৈরি করুন:
@@ -55,7 +62,7 @@ The migration is idempotent for the initial schema, but there is no versioned mi
 
 ### Verification and releases
 
-Unit tests cover security helper functions, not real Claude integrations or a running PostgreSQL instance. CI installs dependencies, checks JavaScript syntax, and runs unit tests. A separate Windows workflow attempts an NSIS build and uploads a workflow artifact, but has not been run. No release workflow or signing keys have been configured; no updater secrets are required by the current code. No real installer exists at present. If one is published in the future it would appear at https://github.com/rohanmakesbd/Claude-Continue-agent/releases/latest, but that link is not a claim that an installer exists.
+Unit tests cover security helper functions, not real Claude integrations or a running PostgreSQL instance. CI installs dependencies, checks JavaScript syntax, and runs unit tests. The Windows workflow builds an NSIS installer and uploads it as an unarchived EXE artifact. A successful push of a stable version tag such as `v1.0.0` also creates a GitHub Release with that same EXE. Publishing requires the repository to permit the workflow token to write contents. No signing keys or signed updater are configured; this link is not a claim that a release exists or that the installer is verified.
 
 Self-hosted HTTPS/Render deployment, encrypted credential storage, automated migrations, reliable recovery and notification delivery require further implementation and review before deployment. Free hosting that sleeps cannot guarantee continuous notifications. The current application never stores Claude cookies or credentials.
 
@@ -77,4 +84,4 @@ Chrome-এর `chrome://extensions` খুলে Developer mode চালু ক
 
 ### Windows build ও ডেস্কটপ শেল
 
-`.github/workflows/windows.yml` ম্যানুয়ালি বা `v*` tag-এ Windows runner-এ Rust ও Node দিয়ে NSIS build চেষ্টা করে এবং successful হলে Actions artifact দেয়। এটি GitHub Release প্রকাশ করে না এবং updater artifact sign করে না। এই শেলে tray menu, startup toggle ও SQLite সেটিংসের source আছে; কোনো relay, Claude integration বা background agent নেই। Windows build, tray ও startup বাস্তব Windows-এ যাচাই করা হয়নি। অ্যাপটি React নয় এবং পূর্ণ ডেস্কটপ product নয়।
+`.github/workflows/windows.yml` ম্যানুয়ালি বা `v*` tag-এ Windows runner-এ Rust ও Node দিয়ে NSIS build চেষ্টা করে এবং successful হলে Actions artifact দেয়। সফল stable `vMAJOR.MINOR.PATCH` tag build একই EXE GitHub Release-এ প্রকাশ করে; updater artifact sign করা হয় না। এই শেলে tray menu, startup toggle ও SQLite সেটিংসের source আছে; কোনো relay, Claude integration বা background agent নেই। Windows build, tray ও startup বাস্তব Windows-এ যাচাই করা হয়নি। অ্যাপটি React নয় এবং পূর্ণ ডেস্কটপ product নয়।
